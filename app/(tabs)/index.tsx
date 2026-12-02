@@ -152,13 +152,6 @@ export default function AttendanceScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-      {/* Date Navigation Pill */}
-      <DatePillSelector
-        selectedDate={selectedDate}
-        todayDate={getTodayDateString()}
-        onSelectDate={setSelectedDate}
-      />
-
       <FlatList
         data={activeDaySessions}
         keyExtractor={(item) => item.id}
@@ -171,6 +164,13 @@ export default function AttendanceScreen() {
           <>
             {/* Hero Card */}
             <HeroAttendanceCard stats={activePooledStats} />
+
+            {/* Date Navigation Pill */}
+            <DatePillSelector
+              selectedDate={selectedDate}
+              todayDate={getTodayDateString()}
+              onSelectDate={setSelectedDate}
+            />
 
             {/* Holiday Banner if day is marked as Holiday */}
             {isHoliday && (

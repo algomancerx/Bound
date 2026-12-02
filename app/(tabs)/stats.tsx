@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAttendanceStore } from '../../src/store/useAttendanceStore';
@@ -10,9 +10,8 @@ import { getTodayDateString } from '../../src/domain/attendance';
 export default function StatsScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const [statsSelectedDate, setStatsSelectedDate] = useState(() => getTodayDateString());
   const {
-    selectedDate,
-    setSelectedDate,
     statsFilter,
     setStatsFilter,
     sessions,
@@ -38,13 +37,13 @@ export default function StatsScreen() {
 
         {/* Integrated Calendar Log Card (Month or Week with daily agenda) */}
         <CalendarCard
-          selectedDate={selectedDate}
+          selectedDate={statsSelectedDate}
           sessions={sessions}
           subjects={subjects}
           scheduleSlots={scheduleSlots}
           holidays={holidays}
           getSessionsForDate={getSessionsForDate}
-          onSelectDate={setSelectedDate}
+          onSelectDate={setStatsSelectedDate}
           viewMode={statsFilter}
           onViewModeChange={setStatsFilter}
           todayDate={getTodayDateString()}
