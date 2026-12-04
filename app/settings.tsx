@@ -10,6 +10,7 @@ import {
   Platform,
   StyleSheet,
   Animated,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -31,12 +32,14 @@ import {
   ChevronDownIcon,
   SunIcon,
   ZapIcon,
+  InfoIcon,
 } from '../src/components/icons';
 import { useTheme } from '../src/utils/theme';
 import { SegmentedControl } from '../src/components/SegmentedControl';
 import { toast } from 'sonner-native';
 import { sendTestNotification, requestNotificationPermissions } from '../src/utils/notifications';
 import { fontFamilyNames } from '../src/utils/typography';
+import { openLegalDocument } from '../src/utils/legal';
 import { BoundLogo } from '../src/components/BoundLogo';
 
 interface TactileCloseButtonProps {
@@ -1253,6 +1256,122 @@ export default function SettingsScreen() {
           </FoldableSectionCard>
         )}
 
+        {/* Support & Feedback */}
+        <FoldableSectionCard
+          title="Support"
+          subtitle="Feedback, bug reports, and rating"
+          icon={<InfoIcon size={16} color={colors.textSecondary} />}
+        >
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push('/modals/feedback');
+            }}
+            className="py-3 flex-row items-center justify-between"
+          >
+            <View className="flex-1 pr-3">
+              <Text
+                style={[
+                  styles.sfText,
+                  { fontFamily: fontFamilyNames.semiBold, color: colors.text },
+                ]}
+                className="text-sm font-semibold"
+              >
+                Send Feedback
+              </Text>
+              <Text
+                style={[
+                  styles.sfText,
+                  { fontFamily: fontFamilyNames.regular, color: colors.textMuted },
+                ]}
+                className="text-xs mt-0.5"
+              >
+                Report a bug, request a feature, or say hi
+              </Text>
+            </View>
+            <ChevronRightIcon size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={async () => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              try {
+                await Linking.openURL('mailto:algomancerx@gmail.com?subject=Bound%20Support');
+              } catch {
+                toast.error('Could not open mail app. Email algomancerx@gmail.com');
+              }
+            }}
+            style={{ borderTopColor: colors.divider }}
+            className="py-3 border-t flex-row items-center justify-between"
+          >
+            <View className="flex-1 pr-3">
+              <Text
+                style={[
+                  styles.sfText,
+                  { fontFamily: fontFamilyNames.semiBold, color: colors.text },
+                ]}
+                className="text-sm font-semibold"
+              >
+                Contact Support
+              </Text>
+              <Text
+                style={[
+                  styles.sfText,
+                  { fontFamily: fontFamilyNames.regular, color: colors.textMuted },
+                ]}
+                className="text-xs mt-0.5"
+              >
+                algomancerx@gmail.com
+              </Text>
+            </View>
+            <ChevronRightIcon size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={async () => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              try {
+                await Linking.openURL('market://details?id=com.bound.attendance');
+              } catch {
+                try {
+                  await Linking.openURL(
+                    'https://play.google.com/store/apps/details?id=com.bound.attendance'
+                  );
+                } catch {
+                  toast('Play Store listing coming soon.');
+                }
+              }
+            }}
+            style={{ borderTopColor: colors.divider }}
+            className="py-3 border-t flex-row items-center justify-between"
+          >
+            <View className="flex-1 pr-3">
+              <Text
+                style={[
+                  styles.sfText,
+                  { fontFamily: fontFamilyNames.semiBold, color: colors.text },
+                ]}
+                className="text-sm font-semibold"
+              >
+                Rate Bound
+              </Text>
+              <Text
+                style={[
+                  styles.sfText,
+                  { fontFamily: fontFamilyNames.regular, color: colors.textMuted },
+                ]}
+                className="text-xs mt-0.5"
+              >
+                Leave a review on Google Play
+              </Text>
+            </View>
+            <ChevronRightIcon size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+        </FoldableSectionCard>
+
         {/* Brand Logo & About Bound Footer */}
         <View style={{ alignItems: 'center', justifyContent: 'center', paddingTop: 28, paddingBottom: 48 }}>
           <BoundLogo size={52} withTile={true} />
@@ -1297,6 +1416,45 @@ export default function SettingsScreen() {
           >
             Tactile Attendance Tracking
           </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.selectionAsync();
+                openLegalDocument('privacy');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Privacy Policy"
+              style={{ minHeight: 44, paddingHorizontal: 10, justifyContent: 'center' }}
+            >
+              <Text
+                style={[
+                  styles.sfText,
+                  { color: colors.textMuted, fontFamily: fontFamilyNames.medium, fontSize: 12 },
+                ]}
+              >
+                Privacy Policy
+              </Text>
+            </TouchableOpacity>
+            <Text style={{ color: colors.textDim, fontSize: 12 }}>·</Text>
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.selectionAsync();
+                openLegalDocument('terms');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Terms of Service"
+              style={{ minHeight: 44, paddingHorizontal: 10, justifyContent: 'center' }}
+            >
+              <Text
+                style={[
+                  styles.sfText,
+                  { color: colors.textMuted, fontFamily: fontFamilyNames.medium, fontSize: 12 },
+                ]}
+              >
+                Terms of Service
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>

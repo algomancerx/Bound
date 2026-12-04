@@ -222,11 +222,38 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="modals/feedback"
+            options={{
+              presentation: Platform.OS === 'ios' ? 'pageSheet' : 'modal',
+              headerShown: false,
+              animation: 'slide_from_bottom',
+              contentStyle: { backgroundColor: colors.canvas },
+            }}
+          />
+          <Stack.Screen
             name="stats/[id]"
             options={{
               headerShown: false,
               animation: 'slide_from_right',
               animationDuration: 220,
+              contentStyle: { backgroundColor: colors.canvas },
+            }}
+          />
+          <Stack.Screen
+            name="planner"
+            options={{
+              headerShown: false,
+              animation: 'slide_from_right',
+              animationDuration: 220,
+              contentStyle: { backgroundColor: colors.canvas },
+            }}
+          />
+          <Stack.Screen
+            name="paywall"
+            options={{
+              presentation: Platform.OS === 'ios' ? 'pageSheet' : 'modal',
+              headerShown: false,
+              animation: 'slide_from_bottom',
               contentStyle: { backgroundColor: colors.canvas },
             }}
           />
