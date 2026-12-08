@@ -1,18 +1,38 @@
 import React from 'react';
-import { View, Text, Platform, StyleSheet } from 'react-native';
+import { View, Text, Platform, StyleSheet, TouchableOpacity } from 'react-native';
+import { useRouter } from 'expo-router';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  Easing,
+  useReducedMotion,
+} from 'react-native-reanimated';
 import { NumberFlow } from 'number-flow-react-native';
 import { PooledStats } from '../types';
 import { useTheme } from '../utils/theme';
+import { Haptics } from '../utils/haptics';
+import { ArrowRightIcon } from './icons';
 import { ProgressBar } from './ProgressBar';
+
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 interface HeroAttendanceCardProps {
   stats: PooledStats;
 }
 
 export const HeroAttendanceCard: React.FC<HeroAttendanceCardProps> = ({ stats }) => {
+  const router = useRouter();
   const { colors, isDark } = useTheme();
+  const shouldReduceMotion = useReducedMotion();
+  const ctaScale = useSharedValue(1);
+  const ctaAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: ctaScale.get() }],
+  }));
 
   const isZeroState = stats.totalHeld === 0 || stats.statusTier === 'neutral';
+  const showRecoveryLink =
+    !isZeroState && (stats.statusTier === 'warning' || stats.statusTier === 'danger');
 
   // Tier-based chromatic atmosphere
   const tierConfig = {
@@ -172,6 +192,55 @@ export const HeroAttendanceCard: React.FC<HeroAttendanceCardProps> = ({ stats })
       >
         {summarySubtitle}
       </Text>
+
+      {showRecoveryLink && (
+        <Animated.View style={ctaAnimStyle} className="mt-3 pt-3" >
+          <View
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 1,
+              backgroundColor: isDark
+                ? 'rgba(255, 255, 255, 0.08)'
+                : 'rgba(0, 0, 0, 0.06)',
+            }}
+          />
+          <TouchableOpacity
+            activeOpacity={0.8}
+            delayPressIn={0}
+            onPressIn={() => {
+              if (!shouldReduceMotion) {
+                ctaScale.set(withTiming(0.97, { duration: 110, easing: EASE_OUT }));
+              }
+            }}
+            onPressOut={() => {
+              if (!shouldReduceMotion) {
+                ctaScale.set(withTiming(1, { duration: 160, easing: EASE_OUT }));
+              }
+            }}
+            onPress={() => {
+              Haptics.selectionAsync();
+              router.push('/planner?mode=attend');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Plan your recovery"
+            className="flex-row items-center justify-between"
+          >
+            <Text
+              style={[
+                styles.sfText,
+                { letterSpacing: -0.15, color: currentTier.badgeText },
+              ]}
+              className="text-[13px] font-bold"
+            >
+              Plan your recovery
+            </Text>
+            <ArrowRightIcon size={15} color={currentTier.badgeText} strokeWidth={2.2} />
+          </TouchableOpacity>
+        </Animated.View>
+      )}
     </View>
   );
 };

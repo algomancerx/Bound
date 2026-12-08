@@ -705,3 +705,60 @@ export async function sendTestNotification(
     description: 'Check your notification shade to test quick action buttons.',
   });
 }
+
+/**
+ * Schedules targeted reminders for a subject's dated recovery classes from Leave Planner.
+ */
+export async function schedulePlannerRecoveryReminders(
+  subject: Subject,
+  classes: { date: string; startTime: string; endTime: string; slotId: string }[],
+  offsetMinutes: number = 15
+): Promise<{ scheduledCount: number; permissionDenied: boolean }> {
+  await setupNotificationCategoriesAndChannels();
+  const hasPerm = await requestNotificationPermissions();
+  if (!hasPerm) {
+    return { scheduledCount: 0, permissionDenied: true };
+  }
+
+  const safeOffset = Math.max(5, offsetMinutes || 15);
+  let scheduledCount = 0;
+
+  for (const cls of classes) {
+    const [y, m, d] = cls.date.split('-').map(Number);
+    const [hh, mm] = cls.startTime.split(':').map(Number);
+    const classStart = new Date(y, m - 1, d, hh || 9, mm || 0, 0, 0);
+    const triggerMs = classStart.getTime() - safeOffset * 60 * 1000;
+
+    if (triggerMs <= Date.now()) continue;
+
+    const formattedTime = formatTime12h(cls.startTime) || cls.startTime;
+    const label = subject.code || subject.name;
+
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: `${label} · Recovery Class`,
+        body: `Starts at ${formattedTime} (${safeOffset}m heads-up) to recover ${subject.name} attendance.`,
+        sound: true,
+        color: subject.color || '#1E9BFF',
+        categoryIdentifier: NOTIFICATION_CATEGORIES.CLASS_REMINDER,
+        data: {
+          type: 'RECOVERY_REMINDER',
+          subjectId: subject.id,
+          subjectName: subject.name,
+          slotId: cls.slotId,
+          startTime: cls.startTime,
+          date: cls.date,
+        },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: new Date(triggerMs),
+        channelId: NOTIFICATION_CHANNELS.CLASS_REMINDERS,
+      },
+    });
+    scheduledCount++;
+  }
+
+  return { scheduledCount, permissionDenied: false };
+}
+

@@ -15,7 +15,14 @@ import { toast } from 'sonner-native';
 import { useAttendanceStore } from '../../src/store/useAttendanceStore';
 import { useTheme } from '../../src/utils/theme';
 import { Haptics } from '../../src/utils/haptics';
-import { ChevronLeftIcon, RefreshIcon, PlusIcon, MinusIcon } from '../../src/components/icons';
+import {
+  ChevronLeftIcon,
+  RefreshIcon,
+  PlusIcon,
+  MinusIcon,
+  CalendarPlusIcon,
+  ArrowRightIcon,
+} from '../../src/components/icons';
 import { AttendanceStatus } from '../../src/types';
 import { fontFamilyNames } from '../../src/utils/typography';
 import { ProgressBar } from '../../src/components/ProgressBar';
@@ -661,6 +668,35 @@ export default function SubjectDetailStatsScreen() {
               </Text>
             </TouchableOpacity>
           </View>
+
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => {
+              Haptics.selectionAsync();
+              router.push(`/planner?mode=${isSafe ? 'skip' : 'attend'}&subjectId=${activeSubject.id}`);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Plan ${activeSubject.name} leave by date`}
+            style={{
+              borderTopColor: colors.divider,
+              borderTopWidth: 1,
+            }}
+            className="flex-row items-center justify-between pt-3 mt-3.5"
+          >
+            <View className="flex-row items-center">
+              <CalendarPlusIcon size={14} color={colors.textSecondary} strokeWidth={2} />
+              <Text
+                style={[
+                  styles.sfText,
+                  { color: colors.textSecondary, letterSpacing: -0.1 },
+                ]}
+                className="text-xs font-semibold ml-2"
+              >
+                Plan this by date
+              </Text>
+            </View>
+            <ArrowRightIcon size={14} color={colors.textMuted} strokeWidth={2.2} />
+          </TouchableOpacity>
         </View>
 
         {/* Historical Session Ledger with Quick Correction */}
