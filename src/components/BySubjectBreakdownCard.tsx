@@ -1,12 +1,28 @@
-import React, { useRef } from 'react';
-import { View, Text, Platform, StyleSheet, Animated, TouchableOpacity } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  Text,
+  Platform,
+  StyleSheet,
+  Animated,
+  TouchableOpacity,
+  LayoutAnimation,
+  UIManager,
+  Easing,
+} from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Haptics } from '../utils/haptics';
 import { SubjectStats } from '../types';
 import { useTheme } from '../utils/theme';
-import { ChevronRightIcon, SubjectsIcon } from './icons';
+import { ChevronDownIcon, ChevronRightIcon, SubjectsIcon } from './icons';
 import { fontFamilyNames } from '../utils/typography';
 import { ProgressBar } from './ProgressBar';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+const COLLAPSED_SUBJECT_LIMIT = 3;
 
 interface BySubjectBreakdownCardProps {
   statsList: SubjectStats[];
@@ -73,7 +89,7 @@ const SubjectRow: React.FC<{
       >
         {/* Header: Dot + Name (Left) | Margin + Pct + Chevron (Right) */}
         <View className="flex-row items-center justify-between mb-2">
-          <View className="flex-row items-center flex-1 pr-2">
+          <View className="flex-row items-center flex-1 min-w-0 pr-3">
             <View
               style={{
                 width: 9,
@@ -81,21 +97,23 @@ const SubjectRow: React.FC<{
                 borderRadius: 4.5,
                 backgroundColor: subject.color,
                 marginRight: 9,
+                flexShrink: 0,
               }}
             />
             <Text
               style={[
                 styles.sfText,
-                { letterSpacing: -0.2, color: colors.text },
+                { letterSpacing: -0.2, color: colors.text, flex: 1, flexShrink: 1 },
               ]}
               className="text-[15px] font-semibold"
               numberOfLines={1}
+              ellipsizeMode="tail"
             >
               {subject.name}
             </Text>
           </View>
 
-          <View className="flex-row items-center">
+          <View style={{ flexShrink: 0 }} className="flex-row items-center">
             {/* Attendance Margin status + Pct + Chevron */}
             {isZeroState ? (
               <Text
@@ -168,13 +186,91 @@ export const BySubjectBreakdownCard: React.FC<BySubjectBreakdownCardProps> = ({
   statsList,
 }) => {
   const { colors, isDark } = useTheme();
+  const [isExpanded, setIsExpanded] = useState(false);
+  const chevronRotation = useRef(new Animated.Value(0)).current;
+  const toggleScale = useRef(new Animated.Value(1)).current;
+
+  // Always start folded when visiting the Stats tab so the calendar stays visible
+  useFocusEffect(
+    useCallback(() => {
+      return () => setIsExpanded(false);
+    }, [])
+  );
+
+  useEffect(() => {
+    Animated.spring(chevronRotation, {
+      toValue: isExpanded ? 1 : 0,
+      damping: 20,
+      stiffness: 260,
+      mass: 0.6,
+      useNativeDriver: true,
+    }).start();
+  }, [isExpanded, chevronRotation]);
+
+  const chevronAngle = chevronRotation.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '180deg'],
+  });
+
+  const onTogglePressIn = () => {
+    Animated.timing(toggleScale, {
+      toValue: 0.97,
+      duration: 100,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const onTogglePressOut = () => {
+    Animated.spring(toggleScale, {
+      toValue: 1,
+      damping: 18,
+      stiffness: 260,
+      mass: 0.6,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handleToggle = () => {
+    Haptics.selectionAsync();
+    LayoutAnimation.configureNext({
+      duration: 220,
+      create: {
+        type: LayoutAnimation.Types.easeOut,
+        property: LayoutAnimation.Properties.opacity,
+      },
+      update: {
+        type: LayoutAnimation.Types.easeOut,
+      },
+      delete: {
+        type: LayoutAnimation.Types.easeOut,
+        property: LayoutAnimation.Properties.opacity,
+      },
+    });
+    setIsExpanded((prev) => !prev);
+  };
+
   // Sort subjects with classes held lowest first; zero-state subjects at the bottom
   const sortedStats = [...statsList].sort((a, b) => {
     if (a.totalHeld === 0 && b.totalHeld > 0) return 1;
     if (a.totalHeld > 0 && b.totalHeld === 0) return -1;
-    if (a.totalHeld === 0 && b.totalHeld === 0) return a.subject.name.localeCompare(b.subject.name);
-    return a.percentage - b.percentage;
+    if (a.totalHeld === 0 && b.totalHeld === 0) {
+      return a.subject.name.localeCompare(b.subject.name);
+    }
+    if (a.percentage !== b.percentage) {
+      return a.percentage - b.percentage;
+    }
+    if (a.mustAttend !== b.mustAttend) {
+      return b.mustAttend - a.mustAttend;
+    }
+    return a.subject.name.localeCompare(b.subject.name);
   });
+
+  const canCollapse = sortedStats.length > COLLAPSED_SUBJECT_LIMIT;
+  const visibleStats =
+    canCollapse && !isExpanded
+      ? sortedStats.slice(0, COLLAPSED_SUBJECT_LIMIT)
+      : sortedStats;
 
   return (
     <View
@@ -255,14 +351,71 @@ export const BySubjectBreakdownCard: React.FC<BySubjectBreakdownCardProps> = ({
           </Text>
         </View>
       ) : (
-        sortedStats.map((item, index) => (
-          <SubjectRow
-            key={item.subject.id}
-            item={item}
-            index={index}
-            isLast={index === sortedStats.length - 1}
-          />
-        ))
+        <>
+          {visibleStats.map((item, index) => (
+            <SubjectRow
+              key={item.subject.id}
+              item={item}
+              index={index}
+              isLast={index === visibleStats.length - 1}
+            />
+          ))}
+
+          {canCollapse && (
+            <Animated.View
+              style={{ transform: [{ scale: toggleScale }] }}
+              className="mt-2 pt-2.5"
+            >
+              <TouchableOpacity
+                activeOpacity={0.85}
+                delayPressIn={0}
+                onPressIn={onTogglePressIn}
+                onPressOut={onTogglePressOut}
+                onPress={handleToggle}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isExpanded
+                    ? 'Show fewer subjects'
+                    : `Show all ${sortedStats.length} subjects`
+                }
+                style={{
+                  backgroundColor: colors.actionBg,
+                  borderRadius: 14,
+                  borderCurve: 'continuous',
+                }}
+                className="py-2.5 px-3.5 flex-row items-center justify-center"
+              >
+                <Text
+                  style={[
+                    styles.sfText,
+                    {
+                      color: colors.textSecondary,
+                      fontFamily: fontFamilyNames.semiBold,
+                      letterSpacing: -0.1,
+                    },
+                  ]}
+                  className="text-[13px] font-semibold"
+                >
+                  {isExpanded
+                    ? 'Show fewer'
+                    : `Show all ${sortedStats.length} subjects`}
+                </Text>
+                <Animated.View
+                  style={{
+                    transform: [{ rotate: chevronAngle }],
+                    marginLeft: 6,
+                  }}
+                >
+                  <ChevronDownIcon
+                    size={14}
+                    color={colors.textSecondary}
+                    strokeWidth={2.4}
+                  />
+                </Animated.View>
+              </TouchableOpacity>
+            </Animated.View>
+          )}
+        </>
       )}
     </View>
   );
