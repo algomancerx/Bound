@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  Platform,
   StyleSheet,
   Animated,
 } from 'react-native';
@@ -27,7 +26,11 @@ import { AttendanceStatus } from '../../src/types';
 import { fontFamilyNames } from '../../src/utils/typography';
 import { ProgressBar } from '../../src/components/ProgressBar';
 import { formatTime12h } from '../../src/domain/attendance';
-import { pinSubjectWidget } from '../../src/utils/widgets';
+
+function withHexAlpha(hex: string | undefined, alphaHex: string, fallback: string): string {
+  if (!hex || !/^#[0-9A-Fa-f]{6}$/.test(hex)) return fallback;
+  return `${hex}${alphaHex}`;
+}
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -218,7 +221,7 @@ export default function SubjectDetailStatsScreen() {
           </Text>
         </TouchableOpacity>
 
-        {isSimulationActive ? (
+        {isSimulationActive && (
           <TouchableOpacity
             activeOpacity={0.7}
             accessibilityRole="button"
@@ -247,39 +250,7 @@ export default function SubjectDetailStatsScreen() {
               Reset What-If
             </Text>
           </TouchableOpacity>
-        ) : Platform.OS === 'android' ? (
-          <TouchableOpacity
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={`Pin ${activeSubject.name} widget to home screen`}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            onPress={async () => {
-              Haptics.selectionAsync();
-              const ok = await pinSubjectWidget(activeSubject.id);
-              if (!ok) {
-                toast.info('Add from Home Screen', {
-                  description: 'Long-press your home screen and add "Bound — Subject Progress".',
-                });
-              }
-            }}
-            style={{
-              backgroundColor: colors.actionBg,
-              borderRadius: 999,
-            }}
-            className="flex-row items-center px-3 py-1.5"
-          >
-            <PlusIcon size={12} color={colors.text} strokeWidth={2.5} />
-            <Text
-              style={[
-                styles.sfText,
-                { color: colors.text },
-              ]}
-              className="text-xs font-semibold ml-1.5"
-            >
-              Pin Widget
-            </Text>
-          </TouchableOpacity>
-        ) : null}
+        )}
       </View>
 
       {/* Horizontal Subject Switcher Carousel */}
@@ -291,10 +262,22 @@ export default function SubjectDetailStatsScreen() {
         >
           {subjects.map((s) => {
             const isActive = s.id === activeSubject.id;
+            const activeBg = withHexAlpha(
+              s.color,
+              isDark ? '29' : '1C',
+              isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)'
+            );
+            const activeBorder = withHexAlpha(
+              s.color,
+              isDark ? '99' : '80',
+              colors.text
+            );
             return (
               <TouchableOpacity
                 key={s.id}
                 activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
                 onPress={() => {
                   Haptics.selectionAsync();
                   setActiveSubjectId(s.id);
@@ -304,13 +287,10 @@ export default function SubjectDetailStatsScreen() {
                 style={{
                   borderRadius: 999,
                   borderCurve: 'continuous',
-                  backgroundColor: isActive
-                    ? isDark ? '#FFFFFF' : '#111114'
-                    : colors.actionBg,
-                  shadowColor: colors.cardShadow,
-                  shadowOpacity: isActive ? 0.16 : 0,
-                  shadowRadius: 4,
-                  elevation: isActive ? 2 : 0,
+                  backgroundColor: isActive ? activeBg : colors.actionBg,
+                  borderWidth: 1.5,
+                  borderColor: isActive ? activeBorder : 'transparent',
+                  maxWidth: 200,
                 }}
                 className="flex-row items-center px-3.5 py-2 mr-2"
               >
@@ -321,19 +301,22 @@ export default function SubjectDetailStatsScreen() {
                     borderRadius: 4,
                     backgroundColor: s.color,
                     marginRight: 7,
+                    flexShrink: 0,
                   }}
                 />
                 <Text
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
                   style={[
                     styles.sfText,
                     {
-                      color: isActive
-                        ? isDark ? '#0F1014' : '#FFFFFF'
-                        : colors.textSecondary,
+                      color: isActive ? colors.text : colors.textSecondary,
+                      fontFamily: isActive ? fontFamilyNames.bold : fontFamilyNames.semiBold,
                       letterSpacing: -0.15,
+                      flexShrink: 1,
                     },
                   ]}
-                  className="text-xs font-bold"
+                  className="text-xs"
                 >
                   {s.name}
                 </Text>
