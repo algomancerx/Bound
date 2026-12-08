@@ -179,7 +179,7 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: colors.canvas },
           }}
         >
-          <Stack.Protected guard={!hasOnboarded}>
+          <Stack.Protected guard={!hasOnboarded} redirectTo="/">
             <Stack.Screen
               name="onboarding"
               options={{
@@ -189,8 +189,9 @@ export default function RootLayout() {
               }}
             />
           </Stack.Protected>
-          <Stack.Protected guard={hasOnboarded}>
+          <Stack.Protected guard={hasOnboarded} redirectTo="/onboarding">
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="today" options={{ headerShown: false }} />
             <Stack.Screen
               name="settings"
               options={{
