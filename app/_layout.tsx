@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, View, AppState, Text, TouchableOpacity } from 'react-native';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -28,7 +28,6 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
   const router = useRouter();
-  const segments = useSegments();
   const initialize = useAttendanceStore((state) => state.initialize);
   const isLoading = useAttendanceStore((state) => state.isLoading);
   const initError = useAttendanceStore((state) => state.initError);
@@ -105,13 +104,8 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!isReady) return;
-    const inOnboarding = segments[0] === 'onboarding';
-    if (!hasOnboarded && !inOnboarding && !initError) {
-      router.replace('/onboarding');
-      return;
-    }
     SplashScreen.hideAsync().catch(() => {});
-  }, [isReady, hasOnboarded, segments, initError]);
+  }, [isReady]);
 
   if (initError) {
     return (
@@ -185,78 +179,82 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: colors.canvas },
           }}
         >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="onboarding"
-            options={{
-              headerShown: false,
-              animation: 'fade',
-              contentStyle: { backgroundColor: colors.canvas },
-            }}
-          />
-          <Stack.Screen
-            name="settings"
-            options={{
-              presentation: Platform.OS === 'ios' ? 'pageSheet' : 'modal',
-              headerShown: false,
-              animation: 'slide_from_bottom',
-              contentStyle: { backgroundColor: colors.canvas },
-            }}
-          />
-          <Stack.Screen
-            name="modals/subject-editor"
-            options={{
-              presentation: Platform.OS === 'ios' ? 'pageSheet' : 'modal',
-              headerShown: false,
-              animation: 'slide_from_bottom',
-              contentStyle: { backgroundColor: colors.canvas },
-            }}
-          />
-          <Stack.Screen
-            name="modals/extra-class"
-            options={{
-              presentation: Platform.OS === 'ios' ? 'pageSheet' : 'modal',
-              headerShown: false,
-              animation: 'slide_from_bottom',
-              contentStyle: { backgroundColor: colors.canvas },
-            }}
-          />
-          <Stack.Screen
-            name="modals/feedback"
-            options={{
-              presentation: Platform.OS === 'ios' ? 'pageSheet' : 'modal',
-              headerShown: false,
-              animation: 'slide_from_bottom',
-              contentStyle: { backgroundColor: colors.canvas },
-            }}
-          />
-          <Stack.Screen
-            name="stats/[id]"
-            options={{
-              headerShown: false,
-              animation: 'slide_from_right',
-              animationDuration: 220,
-              contentStyle: { backgroundColor: colors.canvas },
-            }}
-          />
-          <Stack.Screen
-            name="planner"
-            options={{
-              headerShown: false,
-              animation: 'slide_from_right',
-              animationDuration: 220,
-              contentStyle: { backgroundColor: colors.canvas },
-            }}
-          />
-          <Stack.Screen
-            name="paywall"
-            options={{
-              presentation: Platform.OS === 'ios' ? 'pageSheet' : 'modal',
-              headerShown: false,
-              animation: 'slide_from_bottom',
-              contentStyle: { backgroundColor: colors.canvas },
-            }}
-          />
+          <Stack.Protected guard={!hasOnboarded}>
+            <Stack.Screen
+              name="onboarding"
+              options={{
+                headerShown: false,
+                animation: 'fade',
+                contentStyle: { backgroundColor: colors.canvas },
+              }}
+            />
+          </Stack.Protected>
+          <Stack.Protected guard={hasOnboarded}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="settings"
+              options={{
+                presentation: Platform.OS === 'ios' ? 'pageSheet' : 'modal',
+                headerShown: false,
+                animation: 'slide_from_bottom',
+                contentStyle: { backgroundColor: colors.canvas },
+              }}
+            />
+            <Stack.Screen
+              name="modals/subject-editor"
+              options={{
+                presentation: Platform.OS === 'ios' ? 'pageSheet' : 'modal',
+                headerShown: false,
+                animation: 'slide_from_bottom',
+                contentStyle: { backgroundColor: colors.canvas },
+              }}
+            />
+            <Stack.Screen
+              name="modals/extra-class"
+              options={{
+                presentation: Platform.OS === 'ios' ? 'pageSheet' : 'modal',
+                headerShown: false,
+                animation: 'slide_from_bottom',
+                contentStyle: { backgroundColor: colors.canvas },
+              }}
+            />
+            <Stack.Screen
+              name="modals/feedback"
+              options={{
+                presentation: Platform.OS === 'ios' ? 'pageSheet' : 'modal',
+                headerShown: false,
+                animation: 'slide_from_bottom',
+                contentStyle: { backgroundColor: colors.canvas },
+              }}
+            />
+            <Stack.Screen
+              name="stats/[id]"
+              options={{
+                headerShown: false,
+                animation: 'slide_from_right',
+                animationDuration: 220,
+                contentStyle: { backgroundColor: colors.canvas },
+              }}
+            />
+            <Stack.Screen
+              name="planner"
+              options={{
+                headerShown: false,
+                animation: 'slide_from_right',
+                animationDuration: 220,
+                contentStyle: { backgroundColor: colors.canvas },
+              }}
+            />
+            <Stack.Screen
+              name="paywall"
+              options={{
+                presentation: Platform.OS === 'ios' ? 'pageSheet' : 'modal',
+                headerShown: false,
+                animation: 'slide_from_bottom',
+                contentStyle: { backgroundColor: colors.canvas },
+              }}
+            />
+          </Stack.Protected>
         </Stack>
         <Toaster
           theme={isDark ? 'dark' : 'light'}
