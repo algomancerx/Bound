@@ -16,7 +16,7 @@ class BoundWidgetsModule : Module() {
 
     private suspend fun refreshAllWidgets(context: Context) {
         try {
-            BoundTodayWidget().updateAll(context)
+            BoundTodayWidgetReceiver.updateAllWidgets(context)
         } catch (e: Exception) {
             e.printStackTrace()
         }

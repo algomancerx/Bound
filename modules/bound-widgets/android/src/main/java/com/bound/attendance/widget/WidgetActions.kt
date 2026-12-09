@@ -76,7 +76,7 @@ class MarkSessionAction : ActionCallback {
         val pendingWrite = WidgetStorage.updateSessionStatus(context, sessionId, targetStatus)
 
         // 3. Immediately redraw Today widget for instant visual confirmation
-        BoundTodayWidget().update(context, glanceId)
+        BoundTodayWidgetReceiver.updateAllWidgets(context)
 
         // 4. Persist to SQLite bound.db and refresh Subject Progress widgets
         if (pendingWrite != null) {
@@ -106,7 +106,7 @@ class BatchMarkAction : ActionCallback {
         val writes = WidgetStorage.batchMarkAllPresent(context)
 
         // 3. Immediately redraw Today widget for instant visual confirmation
-        BoundTodayWidget().update(context, glanceId)
+        BoundTodayWidgetReceiver.updateAllWidgets(context)
 
         // 4. Persist to SQLite bound.db and refresh Subject Progress widgets
         if (writes.isNotEmpty()) {

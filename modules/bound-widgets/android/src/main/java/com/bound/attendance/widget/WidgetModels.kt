@@ -10,6 +10,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -329,7 +330,7 @@ object WidgetStorage {
 
         val tier = when {
             roundedPct < target -> "danger"
-            roundedPct < target + 5.0 -> "warning"
+            roundedPct < target + 3.0 -> "warning"
             else -> "safe"
         }
 
@@ -507,6 +508,12 @@ object WidgetStorage {
         }
     }
 
+    private fun nowUtcIso(): String {
+        return SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date())
+    }
+
     fun updateSessionStatus(
         context: Context,
         sessionId: String,
@@ -518,7 +525,7 @@ object WidgetStorage {
         // Toggle logic: if already targetStatus, set to null (unmarked)
         val oldStatus = session.status
         val finalStatus: String? = if (oldStatus == targetStatus) null else targetStatus
-        val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
+        val nowIso = nowUtcIso()
         val markedAtVal = if (finalStatus != null) nowIso else null
 
         // 1. Compute attendance deltas for subject stats parity
@@ -537,7 +544,7 @@ object WidgetStorage {
         )
 
         val write = PendingSessionWrite(sessionId, finalStatus, markedAtVal)
-        // Commit synchronously so immediate Glance redraw sees the new snapshot
+        // Commit synchronously so immediate widget redraw sees the new snapshot
         getPrefs(context).edit().putString(KEY_SNAPSHOT, serializeSnapshot(nextSnapshot)).commit()
         recordPendingActions(context, listOf(write))
         return write
@@ -545,7 +552,7 @@ object WidgetStorage {
 
     fun batchMarkAllPresent(context: Context): List<PendingSessionWrite> {
         val snapshot = getSnapshot(context) ?: return emptyList()
-        val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
+        val nowIso = nowUtcIso()
 
         val unmarkedSessions = snapshot.sessions.filter { it.status == null }
         if (unmarkedSessions.isEmpty()) return emptyList()
