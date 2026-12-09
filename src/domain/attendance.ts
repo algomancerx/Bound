@@ -80,8 +80,8 @@ export function computeSubjectStats(
   }
 
   const isBelow = roundedPct < effectiveTarget;
-  const isClose = roundedPct >= effectiveTarget && roundedPct < effectiveTarget + 5;
-  const isSafe = roundedPct >= effectiveTarget + 5;
+  const isClose = roundedPct >= effectiveTarget && roundedPct < effectiveTarget + 3;
+  const isSafe = roundedPct >= effectiveTarget + 3;
 
   return {
     subject,
@@ -129,7 +129,7 @@ export function computePooledStats(
     statusTier = 'neutral';
   } else if (pooledPercentage < globalTarget) {
     statusTier = 'danger';
-  } else if (pooledPercentage < globalTarget + 5) {
+  } else if (pooledPercentage < globalTarget + 3) {
     statusTier = 'warning';
   }
 

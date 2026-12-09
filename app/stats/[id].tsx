@@ -104,7 +104,7 @@ export default function SubjectDetailStatsScreen() {
   // Buffer and Recovery Math
   const targetFrac = targetPercentage / 100;
   const isSafe = percentage >= targetPercentage;
-  const isClose = isSafe && percentage - targetPercentage <= 5;
+  const isClose = isSafe && percentage - targetPercentage < 3;
 
   let safeSkips = 0;
   let mustAttend = 0;

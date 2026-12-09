@@ -68,7 +68,7 @@ export interface SubjectStats {
   percentage: number; // 0 to 100
   effectiveTarget: number;
   isSafe: boolean;
-  isClose: boolean; // target <= pct < target + 5
+  isClose: boolean; // target <= pct < target + 3
   isBelow: boolean; // pct < target
   canMiss: number; // buffer when percentage >= target
   mustAttend: number; // recovery required when percentage < target
@@ -82,5 +82,5 @@ export interface PooledStats {
   pooledPercentage: number;
   globalTarget: number;
   subjectsBelowTarget: number;
-  statusTier: 'safe' | 'warning' | 'danger' | 'neutral'; // safe (>= target + 5), warning (target..target+5), danger (< target), neutral (no classes held)
+  statusTier: 'safe' | 'warning' | 'danger' | 'neutral'; // safe (>= target + 3), warning (target..target+3), danger (< target), neutral (no classes held)
 }

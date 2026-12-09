@@ -70,7 +70,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
     if (propTier) return propTier;
     if (isZeroState) return 'neutral';
     if (value < target) return 'danger';
-    if (value < target + 5) return 'warning';
+    if (value < target + 3) return 'warning';
     return 'safe';
   }, [propTier, isZeroState, value, target]);
 

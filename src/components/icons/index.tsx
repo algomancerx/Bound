@@ -220,6 +220,25 @@ export const ArrowRightIcon: React.FC<IconProps> = ({
 );
 
 /**
+ * Horizontal swap icon for toggleable readouts
+ */
+export const ArrowLeftRightIcon: React.FC<IconProps> = ({
+  size = 14,
+  color = '#8E8E93',
+  strokeWidth = 2,
+}) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M8 3L4 7L8 11M4 7H20M16 21L20 17L16 13M20 17H4"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+/**
  * Clock icon for time selection
  */
 export const ClockIcon: React.FC<IconProps> = ({
