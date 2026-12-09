@@ -1,5 +1,13 @@
-import React, { useRef, useEffect, useState, useMemo } from 'react';
-import { View, Animated, Easing, StyleProp, ViewStyle } from 'react-native';
+import React, { useEffect, useMemo } from 'react';
+import { View, StyleProp, ViewStyle } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 import { useTheme } from '../utils/theme';
 
 export type AttendanceTier = 'safe' | 'warning' | 'danger' | 'neutral';
@@ -25,7 +33,7 @@ export interface ProgressBarProps {
   fillColor?: string;
   /** Custom track background color (overrides automatic tier preset) */
   trackColor?: string;
-  /** Animation duration in milliseconds (defaults to 380) */
+  /** Animation duration in milliseconds (defaults to 280) */
   duration?: number;
   /** Optional delay before starting animation (useful for staggered lists) */
   delay?: number;
@@ -35,16 +43,12 @@ export interface ProgressBarProps {
   className?: string;
 }
 
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+
 /**
- * High-performance, GPU-accelerated Progress Bar component inspired by Arc UI.
- *
- * Key Engineering Details:
- * 1. Uses `translateX` sliding fill instead of `width` scaling, which runs 100% on
- *    the native GPU thread (`useNativeDriver: true`) without triggering expensive
- *    layout recalculations (`requestLayout()`) on Android.
- * 2. Uses Arc's critically damped bezier curve `[0.16, 1, 0.3, 1]` with zero bounce,
- *    ensuring the progress bar smoothly glides and settles without overshooting or reversing.
- * 3. Dynamically handles chromatic attendance status presets (Safe, Near Target, Low, Neutral).
+ * UI-thread Progress Bar component.
+ * Renders the fill immediately on frame 0 without waiting for onLayout,
+ * animating width on an absolutely positioned childless layer so siblings never reflow.
  */
 export const ProgressBar: React.FC<ProgressBarProps> = ({
   value,
@@ -57,13 +61,13 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   height = 10,
   fillColor,
   trackColor,
-  duration = 380,
+  duration = 280,
   delay = 0,
   style,
   className = '',
 }) => {
   const { isDark } = useTheme();
-  const [trackWidth, setTrackWidth] = useState(0);
+  const shouldReduceMotion = useReducedMotion() ?? false;
 
   // Automatically derive tier if not explicitly specified
   const derivedTier: AttendanceTier = useMemo(() => {
@@ -109,37 +113,26 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   const safeValue = isZeroState ? 0 : Math.min(safeMax, Math.max(0, value));
   const targetPercent = (safeValue / safeMax) * 100;
 
-  // Animated value tracking progress from 0 to 100
-  const animProgress = useRef(new Animated.Value(targetPercent)).current;
+  // Initialized directly to targetPercent so frame 0 renders immediately with zero onLayout delay
+  const animProgress = useSharedValue(targetPercent);
 
   useEffect(() => {
-    Animated.timing(animProgress, {
-      toValue: targetPercent,
-      duration,
-      delay,
-      // Arc UI standard smooth enter curve (critically damped, bounce: 0, no overshoot or reverse)
-      easing: Easing.bezier(0.16, 1, 0.3, 1),
-      useNativeDriver: true,
-    }).start();
-  }, [targetPercent, duration, delay]);
+    if (shouldReduceMotion || duration <= 0) {
+      animProgress.set(targetPercent);
+      return;
+    }
+    const timing = withTiming(targetPercent, { duration, easing: EASE_OUT });
+    animProgress.set(delay > 0 ? withDelay(delay, timing) : timing);
+  }, [targetPercent, duration, delay, shouldReduceMotion]);
 
-  // Native GPU-driven translateX interpolation: slides from -trackWidth (0%) to 0 (100%)
-  const translateX = animProgress.interpolate({
-    inputRange: [0, 100],
-    outputRange: [-trackWidth, 0],
-    extrapolate: 'clamp',
-  });
+  const fillAnimStyle = useAnimatedStyle(() => ({
+    width: `${animProgress.get()}%`,
+  }));
 
   const notchPos = Math.min(100, Math.max(0, notchValue ?? target));
 
   return (
     <View
-      onLayout={(e) => {
-        const w = e.nativeEvent.layout.width;
-        if (w > 0 && Math.abs(w - trackWidth) > 0.5) {
-          setTrackWidth(w);
-        }
-      }}
       style={[
         {
           height,
@@ -152,18 +145,19 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
       ]}
       className={`w-full ${className}`}
     >
-      {/* Fill Bar - constant width 100%, slides on native compositor thread */}
-      {trackWidth > 0 && (
-        <Animated.View
-          style={{
-            width: '100%',
-            height: '100%',
+      <Animated.View
+        style={[
+          {
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            bottom: 0,
             backgroundColor: activeFillColor,
             borderRadius: 999,
-            transform: [{ translateX }],
-          }}
-        />
-      )}
+          },
+          fillAnimStyle,
+        ]}
+      />
 
       {/* Optional Target Cutoff Notch */}
       {showNotch && (

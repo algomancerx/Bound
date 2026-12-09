@@ -1,29 +1,41 @@
-import React, { useRef } from 'react';
+import React, { useEffect } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   Platform,
   StyleSheet,
-  Animated,
 } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { Haptics } from '../utils/haptics';
 import { HomeIcon, SubjectsIcon, StatsIcon } from './icons';
 import { useTheme } from '../utils/theme';
 import { fontFamilyNames } from '../utils/typography';
+
+const EMIL_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const TAB_WIDTH = 94;
+const TAB_GAP = 4;
+const TAB_STEP = TAB_WIDTH + TAB_GAP;
+const NAV_HORIZONTAL_PADDING = 7;
 
 interface NavTabItemProps {
   label: string;
   isActive: boolean;
   onPress: () => void;
   renderIcon: (color: string) => React.ReactNode;
-  activeBg: string;
   activeTextColor: string;
   inactiveTextColor: string;
   iconColor: string;
+  reducedMotion: boolean;
 }
 
 const NavTabItem: React.FC<NavTabItemProps> = ({
@@ -31,47 +43,40 @@ const NavTabItem: React.FC<NavTabItemProps> = ({
   isActive,
   onPress,
   renderIcon,
-  activeBg,
   activeTextColor,
   inactiveTextColor,
   iconColor,
+  reducedMotion,
 }) => {
-  const scale = useRef(new Animated.Value(1)).current;
+  const scale = useSharedValue(1);
+
+  const scaleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
+  }));
 
   const onPressIn = () => {
-    Animated.timing(scale, {
-      toValue: 0.94,
-      duration: 90,
-      useNativeDriver: true,
-    }).start();
+    if (reducedMotion) return;
+    scale.set(withTiming(0.96, { duration: 110, easing: EMIL_EASE_OUT }));
   };
 
   const onPressOut = () => {
-    Animated.spring(scale, {
-      toValue: 1,
-      damping: 14,
-      stiffness: 240,
-      useNativeDriver: true,
-    }).start();
+    if (reducedMotion) return;
+    scale.set(withTiming(1, { duration: 140, easing: EMIL_EASE_OUT }));
   };
 
   return (
     <View style={styles.tabCell}>
-      <Animated.View style={{ transform: [{ scale }] }}>
+      <Animated.View style={scaleStyle}>
         <TouchableOpacity
           activeOpacity={0.88}
+          delayPressIn={0}
           accessibilityRole="tab"
           accessibilityLabel={`${label} tab`}
           accessibilityState={{ selected: isActive }}
           onPressIn={onPressIn}
           onPressOut={onPressOut}
           onPress={onPress}
-          style={[
-            styles.tabItem,
-            {
-              backgroundColor: isActive ? activeBg : 'transparent',
-            },
-          ]}
+          style={styles.tabItem}
         >
           {renderIcon(iconColor)}
           <Text
@@ -97,11 +102,28 @@ export const FloatingBottomNav: React.FC = () => {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
+  const shouldReduceMotion = useReducedMotion() ?? false;
 
   const isHome =
     pathname === '/' || pathname === '/(tabs)' || pathname === '/(tabs)/index';
   const isSubjects = pathname.includes('/subjects');
   const isStats = pathname.includes('/stats');
+  const activeIndex = isHome ? 0 : isSubjects ? 1 : 2;
+
+  const pillX = useSharedValue(activeIndex * TAB_STEP);
+
+  useEffect(() => {
+    const targetX = activeIndex * TAB_STEP;
+    if (shouldReduceMotion) {
+      pillX.set(targetX);
+    } else {
+      pillX.set(withTiming(targetX, { duration: 150, easing: EMIL_EASE_OUT }));
+    }
+  }, [activeIndex, shouldReduceMotion]);
+
+  const activePillStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: pillX.get() }],
+  }));
 
   const bottomOffset = Math.max(insets.bottom, 16);
 
@@ -126,7 +148,7 @@ export const FloatingBottomNav: React.FC = () => {
           styles.shadowWrapper,
           {
             shadowColor: colors.cardShadow,
-            shadowOpacity: isDark ? 0.35 : 0.08,
+            shadowOpacity: isDark ? 0.35 : 0.12,
           },
         ]}
       >
@@ -136,6 +158,10 @@ export const FloatingBottomNav: React.FC = () => {
             styles.container,
             {
               backgroundColor: colors.navBg,
+              borderWidth: 1,
+              borderColor: isDark
+                ? 'rgba(255, 255, 255, 0.12)'
+                : 'rgba(0, 0, 0, 0.09)',
             },
           ]}
         >
@@ -145,17 +171,26 @@ export const FloatingBottomNav: React.FC = () => {
             style={StyleSheet.absoluteFill}
           />
 
-          {/* Tab Items Row: Balanced partitions with equal cell widths */}
+          {/* Tab Items Row: Balanced partitions with UI-thread sliding active pill */}
           <View style={styles.navRow}>
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.activePill,
+                { backgroundColor: colors.navActiveBg },
+                activePillStyle,
+              ]}
+            />
+
             {/* Home Tab */}
             <NavTabItem
               label="Home"
               isActive={isHome}
               onPress={() => handleNavigate('/(tabs)')}
-              activeBg={colors.navActiveBg}
               activeTextColor={colors.navActiveText}
               inactiveTextColor={colors.navInactiveText}
               iconColor={isHome ? colors.navActiveIcon : colors.navInactiveIcon}
+              reducedMotion={shouldReduceMotion}
               renderIcon={(color) => (
                 <HomeIcon size={20} color={color} strokeWidth={2} />
               )}
@@ -166,10 +201,10 @@ export const FloatingBottomNav: React.FC = () => {
               label="Subjects"
               isActive={isSubjects}
               onPress={() => handleNavigate('/(tabs)/subjects')}
-              activeBg={colors.navActiveBg}
               activeTextColor={colors.navActiveText}
               inactiveTextColor={colors.navInactiveText}
               iconColor={isSubjects ? colors.navActiveIcon : colors.navInactiveIcon}
+              reducedMotion={shouldReduceMotion}
               renderIcon={(color) => (
                 <SubjectsIcon size={20} color={color} strokeWidth={2} />
               )}
@@ -180,10 +215,10 @@ export const FloatingBottomNav: React.FC = () => {
               label="Stats"
               isActive={isStats}
               onPress={() => handleNavigate('/(tabs)/stats')}
-              activeBg={colors.navActiveBg}
               activeTextColor={colors.navActiveText}
               inactiveTextColor={colors.navInactiveText}
               iconColor={isStats ? colors.navActiveIcon : colors.navInactiveIcon}
+              reducedMotion={shouldReduceMotion}
               renderIcon={(color) => (
                 <StatsIcon size={20} color={color} strokeWidth={2} />
               )}
@@ -198,42 +233,47 @@ export const FloatingBottomNav: React.FC = () => {
 const styles = StyleSheet.create({
   outerWrapper: {
     position: 'absolute',
-    left: 20,
-    right: 20,
+    left: 0,
+    right: 0,
     alignItems: 'center',
   },
   shadowWrapper: {
-    width: '100%',
-    maxWidth: 420,
+    alignSelf: 'center',
     borderRadius: 999,
     borderCurve: 'continuous',
     shadowOffset: { width: 0, height: 6 },
     shadowRadius: 16,
-    elevation: 4,
+    elevation: 6,
   },
   container: {
-    width: '100%',
     height: 64,
     borderRadius: 999,
     borderCurve: 'continuous',
     overflow: 'hidden',
-    borderWidth: 0,
   },
   navRow: {
-    flex: 1,
+    height: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 6,
+    paddingHorizontal: NAV_HORIZONTAL_PADDING,
+    gap: TAB_GAP,
+    position: 'relative',
+  },
+  activePill: {
+    position: 'absolute',
+    left: NAV_HORIZONTAL_PADDING,
+    width: TAB_WIDTH,
+    height: 50,
+    borderRadius: 25,
+    borderCurve: 'continuous',
   },
   tabCell: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabItem: {
     height: 50,
-    width: 76,
+    width: TAB_WIDTH,
     borderRadius: 25,
     borderCurve: 'continuous',
     justifyContent: 'center',
