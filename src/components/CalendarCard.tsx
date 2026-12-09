@@ -7,10 +7,18 @@ import {
   StyleSheet,
   Animated,
   Easing,
-  LayoutAnimation,
-  UIManager,
   AccessibilityInfo,
 } from 'react-native';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { Haptics } from '../utils/haptics';
 import { Session, Subject, ScheduleSlot, Holiday } from '../types';
 import {
@@ -22,6 +30,8 @@ import { useTheme } from '../utils/theme';
 import { fontFamilyNames } from '../utils/typography';
 import { SegmentedControl } from './SegmentedControl';
 import { DayLogSheet } from './DayLogSheet';
+
+const EMIL_EASE_OUT = ReanimatedEasing.bezier(0.23, 1, 0.32, 1);
 import {
   isSlotEffectiveOnDate,
   isSubjectActiveOnDate,
@@ -31,13 +41,6 @@ import {
   getTodayDateString,
   formatTime12h,
 } from '../domain/attendance';
-
-if (
-  Platform.OS === 'android' &&
-  UIManager.setLayoutAnimationEnabledExperimental
-) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 
 interface CalendarCardProps {
   selectedDate: string; // YYYY-MM-DD
@@ -176,8 +179,8 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
     getMondayOfDate(selectedDate)
   );
 
-  // Collapsed state for days: true = collapsed, false = expanded
-  const [collapsedDays, setCollapsedDays] = useState<Record<string, boolean>>({});
+  // Single-accordion expanded date for week view (only one day card open at a time)
+  const [expandedDate, setExpandedDate] = useState<string | null>(selectedDate);
 
   // Sync state when selectedDate changes externally
   useEffect(() => {
@@ -188,11 +191,15 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
     }
     const mon = getMondayOfDate(selectedDate);
     setCurrentWeekMonday(mon);
+    setExpandedDate(selectedDate);
   }, [selectedDate]);
 
-  // Fold all 7 cards by default when switching to week view or changing week
+  // Keep only the selected date expanded when switching to week view or changing week
   useEffect(() => {
-    setCollapsedDays({});
+    if (viewMode === 'week') {
+      const dates = getWeekDates(currentWeekMonday);
+      setExpandedDate(dates.includes(selectedDate) ? selectedDate : null);
+    }
   }, [viewMode, currentWeekMonday]);
 
   // Pre-generate sessions for the active week in SQLite if handler exists
@@ -648,16 +655,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                   onPress={() => {
                     Haptics.selectionAsync();
                     onSelectDate(dateStr);
-                    // Auto-expand this day's card if it was collapsed
-                    if (collapsedDays[dateStr] ?? true) {
-                      LayoutAnimation.configureNext(
-                        LayoutAnimation.create(200, 'easeOut', 'opacity')
-                      );
-                      setCollapsedDays((prev) => ({
-                        ...prev,
-                        [dateStr]: false,
-                      }));
-                    }
+                    setExpandedDate(dateStr);
                   }}
                 />
               );
@@ -672,7 +670,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
             {weekDates.map((dateStr) => {
               const daySessions = getDaySessions(dateStr);
               const isSelected = selectedDate === dateStr;
-              const isCollapsed = collapsedDays[dateStr] ?? true;
+              const isCollapsed = expandedDate !== dateStr;
 
               return (
                 <CollapsibleDayCard
@@ -684,13 +682,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                   subjectsMap={subjectsMap}
                   isCollapsed={isCollapsed}
                   onToggleCollapse={() => {
-                    LayoutAnimation.configureNext(
-                      LayoutAnimation.create(200, 'easeOut', 'opacity')
-                    );
-                    setCollapsedDays((prev) => ({
-                      ...prev,
-                      [dateStr]: !isCollapsed,
-                    }));
+                    setExpandedDate((prev) => (prev === dateStr ? null : dateStr));
                   }}
                   onSelect={() => onSelectDate(dateStr)}
                 />
@@ -873,39 +865,37 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
   onSelect,
 }) => {
   const { colors, isDark } = useTheme();
-  const headerScale = useRef(new Animated.Value(1)).current;
-  const chevronRotation = useRef(new Animated.Value(isCollapsed ? 0 : 1)).current;
+  const shouldReduceMotion = useReducedMotion() ?? false;
+  const headerScale = useSharedValue(1);
+  const chevronDeg = useSharedValue(isCollapsed ? 0 : 180);
 
   useEffect(() => {
-    Animated.spring(chevronRotation, {
-      toValue: isCollapsed ? 0 : 1,
-      damping: 18,
-      stiffness: 220,
-      mass: 0.6,
-      useNativeDriver: true,
-    }).start();
-  }, [isCollapsed]);
+    const targetDeg = isCollapsed ? 0 : 180;
+    if (shouldReduceMotion) {
+      chevronDeg.set(targetDeg);
+    } else {
+      chevronDeg.set(
+        withTiming(targetDeg, { duration: 200, easing: EMIL_EASE_OUT })
+      );
+    }
+  }, [isCollapsed, shouldReduceMotion]);
 
-  const chevronAngle = chevronRotation.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '180deg'],
-  });
+  const headerScaleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: headerScale.get() }],
+  }));
+
+  const chevronStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${chevronDeg.get()}deg` }],
+  }));
 
   const onPressIn = () => {
-    Animated.timing(headerScale, {
-      toValue: 0.97,
-      duration: 100,
-      useNativeDriver: true,
-    }).start();
+    if (shouldReduceMotion) return;
+    headerScale.set(withTiming(0.97, { duration: 110, easing: EMIL_EASE_OUT }));
   };
 
   const onPressOut = () => {
-    Animated.spring(headerScale, {
-      toValue: 1,
-      damping: 14,
-      stiffness: 240,
-      useNativeDriver: true,
-    }).start();
+    if (shouldReduceMotion) return;
+    headerScale.set(withTiming(1, { duration: 160, easing: EMIL_EASE_OUT }));
   };
 
   const handleHeaderPress = () => {
@@ -916,11 +906,14 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
 
   const dayTitle = formatCardDate(dateStr);
   const summary = getDaySummary(sessions);
+  const cardLayout = shouldReduceMotion
+    ? undefined
+    : LinearTransition.duration(200).easing(EMIL_EASE_OUT);
 
   // If 0 classes, render quiet minimal card matching mockup with tactile press feedback
   if (sessions.length === 0) {
     return (
-      <Animated.View style={{ transform: [{ scale: headerScale }] }}>
+      <Reanimated.View layout={cardLayout} style={headerScaleStyle}>
         <View
           style={{
             borderRadius: 18,
@@ -982,12 +975,13 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
           )}
         </TouchableOpacity>
       </View>
-    </Animated.View>
+    </Reanimated.View>
     );
   }
 
   return (
-    <View
+    <Reanimated.View
+      layout={cardLayout}
       style={{
         borderRadius: 18,
         borderCurve: 'continuous',
@@ -1001,7 +995,7 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
       }}
       className="mb-2.5 p-3.5 overflow-hidden"
     >
-      <Animated.View style={{ transform: [{ scale: headerScale }] }}>
+      <Reanimated.View style={headerScaleStyle}>
         <TouchableOpacity
           activeOpacity={0.88}
           accessibilityRole="button"
@@ -1083,19 +1077,23 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
               </View>
             )}
 
-            <Animated.View
-              style={{ transform: [{ rotate: chevronAngle }] }}
+            <Reanimated.View
+              style={chevronStyle}
               className="p-0.5"
             >
               <ChevronDownIcon size={14} color={colors.textMuted} strokeWidth={2.4} />
-            </Animated.View>
+            </Reanimated.View>
           </View>
         </TouchableOpacity>
-      </Animated.View>
+      </Reanimated.View>
 
       {/* Expanded Class List */}
       {!isCollapsed && (
-        <View className="mt-2.5 pt-2 border-t border-[rgba(0,0,0,0.05)] dark:border-[rgba(255,255,255,0.06)]">
+        <Reanimated.View
+          entering={shouldReduceMotion ? undefined : FadeIn.duration(180).easing(EMIL_EASE_OUT)}
+          exiting={shouldReduceMotion ? undefined : FadeOut.duration(120)}
+          className="mt-2.5 pt-2 border-t border-[rgba(0,0,0,0.05)] dark:border-[rgba(255,255,255,0.06)]"
+        >
           {sessions.map((ses, idx) => {
             const sub = subjectsMap.get(ses.subjectId);
             const subColor = sub?.color || '#1FB45A';
@@ -1217,9 +1215,9 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
               </View>
             );
           })}
-        </View>
+        </Reanimated.View>
       )}
-    </View>
+    </Reanimated.View>
   );
 };
 
