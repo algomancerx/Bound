@@ -1329,47 +1329,49 @@ export default function SettingsScreen() {
             <ChevronRightIcon size={16} color={colors.textMuted} />
           </TouchableOpacity>
 
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={async () => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              try {
-                await Linking.openURL('market://details?id=com.bound.attendance');
-              } catch {
+          {Platform.OS === 'android' && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={async () => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 try {
-                  await Linking.openURL(
-                    'https://play.google.com/store/apps/details?id=com.bound.attendance'
-                  );
+                  await Linking.openURL('market://details?id=com.bound.attendance');
                 } catch {
-                  toast('Play Store listing coming soon.');
+                  try {
+                    await Linking.openURL(
+                      'https://play.google.com/store/apps/details?id=com.bound.attendance'
+                    );
+                  } catch {
+                    toast('Could not open Google Play.');
+                  }
                 }
-              }
-            }}
-            style={{ borderTopColor: colors.divider }}
-            className="py-3 border-t flex-row items-center justify-between"
-          >
-            <View className="flex-1 pr-3">
-              <Text
-                style={[
-                  styles.sfText,
-                  { fontFamily: fontFamilyNames.semiBold, color: colors.text },
-                ]}
-                className="text-sm font-semibold"
-              >
-                Rate Bound
-              </Text>
-              <Text
-                style={[
-                  styles.sfText,
-                  { fontFamily: fontFamilyNames.regular, color: colors.textMuted },
-                ]}
-                className="text-xs mt-0.5"
-              >
-                Leave a review on Google Play
-              </Text>
-            </View>
-            <ChevronRightIcon size={16} color={colors.textMuted} />
-          </TouchableOpacity>
+              }}
+              style={{ borderTopColor: colors.divider }}
+              className="py-3 border-t flex-row items-center justify-between"
+            >
+              <View className="flex-1 pr-3">
+                <Text
+                  style={[
+                    styles.sfText,
+                    { fontFamily: fontFamilyNames.semiBold, color: colors.text },
+                  ]}
+                  className="text-sm font-semibold"
+                >
+                  Rate Bound
+                </Text>
+                <Text
+                  style={[
+                    styles.sfText,
+                    { fontFamily: fontFamilyNames.regular, color: colors.textMuted },
+                  ]}
+                  className="text-xs mt-0.5"
+                >
+                  Leave a review on Google Play
+                </Text>
+              </View>
+              <ChevronRightIcon size={16} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
         </FoldableSectionCard>
 
         {/* Brand Logo & About Bound Footer */}
@@ -1424,7 +1426,7 @@ export default function SettingsScreen() {
               }}
               accessibilityRole="button"
               accessibilityLabel="Privacy Policy"
-              style={{ minHeight: 44, paddingHorizontal: 10, justifyContent: 'center' }}
+              style={{ minHeight: 48, paddingHorizontal: 10, justifyContent: 'center' }}
             >
               <Text
                 style={[
@@ -1443,7 +1445,7 @@ export default function SettingsScreen() {
               }}
               accessibilityRole="button"
               accessibilityLabel="Terms of Service"
-              style={{ minHeight: 44, paddingHorizontal: 10, justifyContent: 'center' }}
+              style={{ minHeight: 48, paddingHorizontal: 10, justifyContent: 'center' }}
             >
               <Text
                 style={[

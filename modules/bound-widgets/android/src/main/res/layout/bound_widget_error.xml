@@ -13,7 +13,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Bound · Tap to open"
-        android:textColor="#F5F5F7"
+        android:textColor="@color/widget_text_primary"
         android:textSize="14sp"
         android:textStyle="bold" />
 
@@ -26,7 +26,7 @@
         android:gravity="center"
         android:maxLines="3"
         android:text="Syncing widget state..."
-        android:textColor="#A4A4B0"
+        android:textColor="@color/widget_text_secondary"
         android:textSize="11sp" />
 
 </LinearLayout>

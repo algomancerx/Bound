@@ -22,11 +22,11 @@ def getExtOrDefault(name, defaultValue) {
 
 android {
   namespace "com.bound.attendance.widget"
-  compileSdkVersion getExtOrDefault('compileSdkVersion', 35)
+  compileSdkVersion getExtOrDefault('compileSdkVersion', 36)
 
   defaultConfig {
     minSdkVersion getExtOrDefault('minSdkVersion', 24)
-    targetSdkVersion getExtOrDefault('targetSdkVersion', 35)
+    targetSdkVersion getExtOrDefault('targetSdkVersion', 36)
     versionCode 1
     versionName "1.0.0"
     consumerProguardFiles 'consumer-rules.pro'
