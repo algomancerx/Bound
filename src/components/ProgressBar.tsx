@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo } from 'react';
-import { View, StyleProp, ViewStyle } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, StyleProp, StyleSheet, ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -13,6 +13,8 @@ import { useTheme } from '../utils/theme';
 export type AttendanceTier = 'safe' | 'warning' | 'danger' | 'neutral';
 
 export interface ProgressBarProps {
+  /** Visual variant: 'default' (single bar) or 'split-goal' (Goal Pill + Bonus Capsule) */
+  variant?: 'default' | 'split-goal';
   /** Current progress value (e.g. 0 to 100 percentage) */
   value: number;
   /** Maximum possible value (defaults to 100) */
@@ -44,28 +46,200 @@ export interface ProgressBarProps {
 }
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const SEAM_GAP = 3;
+
+const SplitGoalProgressBar: React.FC<ProgressBarProps> = ({
+  value,
+  isZeroState = false,
+  target = 75,
+  height = 4,
+  fillColor,
+  duration = 280,
+  delay = 0,
+  style,
+  className = '',
+}) => {
+  const { colors, radii, isDark } = useTheme();
+  const shouldReduceMotion = useReducedMotion();
+  const [totalWidth, setTotalWidth] = useState(0);
+
+  const safeTarget = Number.isFinite(target) ? Math.min(100, Math.max(0, target)) : 75;
+  const safeValue =
+    isZeroState || !Number.isFinite(value) ? 0 : Math.min(100, Math.max(0, value));
+
+  const isSinglePill = safeTarget <= 0 || safeTarget >= 100;
+  const goalRatio = isZeroState
+    ? 0
+    : safeTarget <= 0
+    ? safeValue > 0
+      ? 1
+      : 0
+    : Math.min(1, safeValue / safeTarget);
+  const bonusRatio =
+    isZeroState || isSinglePill || safeValue <= safeTarget
+      ? 0
+      : Math.min(1, (safeValue - safeTarget) / (100 - safeTarget));
+
+  const goalProgress = useSharedValue(shouldReduceMotion ? goalRatio : 0);
+  const bonusProgress = useSharedValue(shouldReduceMotion ? bonusRatio : 0);
+
+  useEffect(() => {
+    if (shouldReduceMotion) {
+      goalProgress.set(goalRatio);
+      bonusProgress.set(bonusRatio);
+      return;
+    }
+    goalProgress.set(
+      withDelay(delay, withTiming(goalRatio, { duration, easing: EASE_OUT }))
+    );
+    bonusProgress.set(
+      withDelay(delay, withTiming(bonusRatio, { duration, easing: EASE_OUT }))
+    );
+  }, [goalRatio, bonusRatio, duration, delay, shouldReduceMotion, goalProgress, bonusProgress]);
+
+  const goalWidth = isSinglePill
+    ? totalWidth
+    : Math.max(0, (totalWidth * safeTarget) / 100 - SEAM_GAP / 2);
+  const bonusWidth = isSinglePill
+    ? 0
+    : Math.max(0, totalWidth - goalWidth - SEAM_GAP);
+
+  const goalFillStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -(1 - goalProgress.get()) * goalWidth }],
+  }));
+
+  const bonusFillStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -(1 - bonusProgress.get()) * bonusWidth }],
+  }));
+
+  const activeColor = fillColor || colors.statusSafe;
+  const goalTrackOpacity = isDark ? 0.18 : 0.14;
+  const bonusTrackOpacity = isDark ? 0.09 : 0.07;
+
+  if (isZeroState) {
+    return (
+      <View
+        style={[
+          {
+            height,
+            borderRadius: radii.pill,
+            backgroundColor: colors.actionBg,
+          },
+          style,
+        ]}
+        className={`w-full ${className}`}
+      />
+    );
+  }
+
+  return (
+    <View
+      onLayout={(e) => {
+        const w = e.nativeEvent.layout.width;
+        if (w > 0 && Math.abs(w - totalWidth) > 0.5) {
+          setTotalWidth(w);
+        }
+      }}
+      style={[{ height, flexDirection: 'row', alignItems: 'center' }, style]}
+      className={`w-full ${className}`}
+    >
+      {/* Goal Pill (0% -> target%) */}
+      <View
+        style={{
+          width: totalWidth > 0 ? goalWidth : isSinglePill ? '100%' : `${safeTarget}%`,
+          height,
+          borderRadius: radii.pill,
+          overflow: 'hidden',
+          position: 'relative',
+        }}
+      >
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: activeColor, opacity: goalTrackOpacity },
+          ]}
+        />
+        {totalWidth > 0 && goalWidth > 0 && (
+          <Animated.View
+            style={[
+              {
+                width: goalWidth,
+                height,
+                borderRadius: radii.pill,
+                backgroundColor: activeColor,
+              },
+              goalFillStyle,
+            ]}
+          />
+        )}
+      </View>
+
+      {/* Seam Gap + Quiet Bonus Capsule (target% -> 100%) */}
+      {!isSinglePill && (
+        <View
+          style={{
+            flex: 1,
+            marginStart: SEAM_GAP,
+            height,
+            borderRadius: radii.pill,
+            overflow: 'hidden',
+            position: 'relative',
+          }}
+        >
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: activeColor, opacity: bonusTrackOpacity },
+            ]}
+          />
+          {totalWidth > 0 && bonusWidth > 0 && (
+            <Animated.View
+              style={[
+                {
+                  width: bonusWidth,
+                  height,
+                  borderRadius: radii.pill,
+                  backgroundColor: activeColor,
+                  opacity: 0.85,
+                },
+                bonusFillStyle,
+              ]}
+            />
+          )}
+        </View>
+      )}
+    </View>
+  );
+};
 
 /**
  * UI-thread Progress Bar component.
  * Renders the fill immediately on frame 0 without waiting for onLayout,
  * animating width on an absolutely positioned childless layer so siblings never reflow.
  */
-export const ProgressBar: React.FC<ProgressBarProps> = ({
-  value,
-  max = 100,
-  tier: propTier,
-  isZeroState = false,
-  target = 75,
-  showNotch = false,
-  notchValue,
-  height = 10,
-  fillColor,
-  trackColor,
-  duration = 280,
-  delay = 0,
-  style,
-  className = '',
-}) => {
+export const ProgressBar: React.FC<ProgressBarProps> = (props) => {
+  if (props.variant === 'split-goal') {
+    return <SplitGoalProgressBar {...props} />;
+  }
+
+  const {
+    value,
+    max = 100,
+    tier: propTier,
+    isZeroState = false,
+    target = 75,
+    showNotch = false,
+    notchValue,
+    height = 10,
+    fillColor,
+    trackColor,
+    duration = 280,
+    delay = 0,
+    style,
+    className = '',
+  } = props;
   const { isDark } = useTheme();
   const shouldReduceMotion = useReducedMotion() ?? false;
 

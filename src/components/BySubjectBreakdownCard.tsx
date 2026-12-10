@@ -167,9 +167,11 @@ const SubjectRow: React.FC<{
           </View>
         </View>
 
-        {/* Full-width Animated Subject Colored Progress Bar */}
+        {/* Split Goal Pill + Bonus Capsule Subject Progress Bar */}
         <ProgressBar
+          variant="split-goal"
           value={percentage}
+          target={item.effectiveTarget}
           isZeroState={isZeroState}
           fillColor={subject.color || statusColor}
           height={4}

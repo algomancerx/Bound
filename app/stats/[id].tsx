@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,17 @@ import {
   TouchableOpacity,
   StyleSheet,
   Animated,
+  LayoutAnimation,
+  Platform,
+  UIManager,
 } from 'react-native';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { NumberFlow } from 'number-flow-react-native';
@@ -16,6 +26,7 @@ import { useTheme } from '../../src/utils/theme';
 import { Haptics } from '../../src/utils/haptics';
 import {
   ChevronLeftIcon,
+  ChevronDownIcon,
   RefreshIcon,
   PlusIcon,
   MinusIcon,
@@ -26,6 +37,12 @@ import { AttendanceStatus } from '../../src/types';
 import { fontFamilyNames } from '../../src/utils/typography';
 import { ProgressBar } from '../../src/components/ProgressBar';
 import { formatTime12h } from '../../src/domain/attendance';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+const COLLAPSED_LECTURES_LIMIT = 7;
 
 function withHexAlpha(hex: string | undefined, alphaHex: string, fallback: string): string {
   if (!hex || !/^#[0-9A-Fa-f]{6}$/.test(hex)) return fallback;
@@ -51,6 +68,98 @@ export default function SubjectDetailStatsScreen() {
   // What-if simulator deltas
   const [simAttendDelta, setSimAttendDelta] = useState<number>(0);
   const [simSkipDelta, setSimSkipDelta] = useState<number>(0);
+  const [barTrackWidth, setBarTrackWidth] = useState<number>(0);
+  const [targetLabelWidth, setTargetLabelWidth] = useState<number>(0);
+  const [isLecturesExpanded, setIsLecturesExpanded] = useState<boolean>(false);
+  const shouldReduceMotion = useReducedMotion() ?? false;
+  const chevronRotation = useSharedValue(0);
+  const lecturesToggleScale = useSharedValue(1);
+
+  useEffect(() => {
+    const target = isLecturesExpanded ? 180 : 0;
+    if (shouldReduceMotion) {
+      chevronRotation.value = target;
+      return;
+    }
+    chevronRotation.value = withTiming(target, {
+      duration: 200,
+      easing: ReanimatedEasing.bezier(0.23, 1, 0.32, 1),
+    });
+  }, [isLecturesExpanded, shouldReduceMotion, chevronRotation]);
+
+  const lecturesChevronStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${chevronRotation.value}deg` }],
+  }));
+
+  const lecturesToggleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: lecturesToggleScale.value }],
+  }));
+
+  const onLecturesTogglePressIn = () => {
+    if (shouldReduceMotion) return;
+    lecturesToggleScale.value = withTiming(0.97, {
+      duration: 120,
+      easing: ReanimatedEasing.bezier(0.23, 1, 0.32, 1),
+    });
+  };
+
+  const onLecturesTogglePressOut = () => {
+    if (shouldReduceMotion) return;
+    lecturesToggleScale.value = withTiming(1, {
+      duration: 150,
+      easing: ReanimatedEasing.bezier(0.23, 1, 0.32, 1),
+    });
+  };
+
+  const hasAutoExpandedRef = useRef(false);
+
+  const configureLecturesLayoutAnimation = () => {
+    LayoutAnimation.configureNext({
+      duration: 220,
+      create: {
+        type: LayoutAnimation.Types.easeOut,
+        property: LayoutAnimation.Properties.opacity,
+      },
+      update: {
+        type: LayoutAnimation.Types.easeOut,
+      },
+      delete: {
+        type: LayoutAnimation.Types.easeOut,
+        property: LayoutAnimation.Properties.opacity,
+      },
+    });
+  };
+
+  const handleToggleLectures = () => {
+    Haptics.selectionAsync();
+    hasAutoExpandedRef.current = true;
+    configureLecturesLayoutAnimation();
+    setIsLecturesExpanded((prev) => !prev);
+  };
+
+  const handleContentScroll = (e: {
+    nativeEvent: {
+      layoutMeasurement: { height: number };
+      contentOffset: { y: number };
+      contentSize: { height: number };
+    };
+  }) => {
+    if (
+      isLecturesExpanded ||
+      hasAutoExpandedRef.current ||
+      markedSessions.length <= COLLAPSED_LECTURES_LIMIT
+    ) {
+      return;
+    }
+    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+    const distanceFromBottom =
+      contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    if (contentOffset.y > 40 && distanceFromBottom <= 80) {
+      hasAutoExpandedRef.current = true;
+      configureLecturesLayoutAnimation();
+      setIsLecturesExpanded(true);
+    }
+  };
 
   const activeSubject = useMemo(() => {
     return subjects.find((s) => s.id === activeSubjectId) || subjects[0];
@@ -283,6 +392,8 @@ export default function SubjectDetailStatsScreen() {
                   setActiveSubjectId(s.id);
                   setSimAttendDelta(0);
                   setSimSkipDelta(0);
+                  setIsLecturesExpanded(false);
+                  hasAutoExpandedRef.current = false;
                 }}
                 style={{
                   borderRadius: 999,
@@ -331,6 +442,8 @@ export default function SubjectDetailStatsScreen() {
         className="flex-1 px-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
         showsVerticalScrollIndicator={false}
+        onScroll={handleContentScroll}
+        scrollEventThrottle={32}
       >
         {/* Hero Subject Metric Card */}
         <View
@@ -368,16 +481,6 @@ export default function SubjectDetailStatsScreen() {
                 {activeSubject.name}
               </Text>
             </View>
-
-            <Text
-              style={[
-                styles.sfText,
-                { color: colors.textMuted, letterSpacing: -0.1 },
-              ]}
-              className="text-xs font-medium"
-            >
-              Target {targetPercentage}%
-            </Text>
           </View>
 
           {/* Hero Numbers Row: Large NumberFlow Percentage + Margin */}
@@ -442,41 +545,48 @@ export default function SubjectDetailStatsScreen() {
             {adviceCopy}
           </Text>
 
-          {/* Target Cutoff Notch Progress Bar */}
-          <View className="my-2.5">
+          {/* Split Goal Pill + Bonus Capsule Progress Bar */}
+          <View
+            className="my-2.5"
+            onLayout={(e) => setBarTrackWidth(e.nativeEvent.layout.width)}
+          >
             <ProgressBar
+              variant="split-goal"
               value={percentage}
               isZeroState={simTotalHeld === 0}
               target={targetPercentage}
               fillColor={activeSubject?.color || statusColor}
-              showNotch={true}
-              notchValue={targetPercentage}
               height={8}
             />
 
-            {/* Notch legend guide */}
-            <View className="flex-row items-center justify-between mt-1 px-0.5">
-              <Text style={[styles.sfText, { color: colors.textDim }]} className="text-[10px]">
-                0%
-              </Text>
-              <View
-                style={{ left: `${targetPercentage - 5}%`, position: 'absolute' }}
-                className="items-center"
-              >
+            {simTotalHeld > 0 && targetPercentage > 0 && targetPercentage < 100 && (
+              <View className="mt-1.5" style={{ height: 14 }}>
                 <Text
+                  onLayout={(e) => setTargetLabelWidth(e.nativeEvent.layout.width)}
                   style={[
                     styles.sfText,
-                    { color: isDark ? '#FFFFFF' : '#111114' },
+                    {
+                      position: 'absolute',
+                      left:
+                        barTrackWidth > 0 && targetLabelWidth > 0
+                          ? Math.max(
+                              0,
+                              Math.min(
+                                barTrackWidth - targetLabelWidth,
+                                (targetPercentage / 100) * barTrackWidth - targetLabelWidth / 2
+                              )
+                            )
+                          : 0,
+                      opacity: barTrackWidth > 0 && targetLabelWidth > 0 ? 1 : 0,
+                      color: colors.textDim,
+                    },
                   ]}
-                  className="text-[10px] font-bold"
+                  className="text-[10px] font-medium"
                 >
-                  {targetPercentage}% Cutoff
+                  {targetPercentage}% target
                 </Text>
               </View>
-              <Text style={[styles.sfText, { color: colors.textDim }]} className="text-[10px]">
-                100%
-              </Text>
-            </View>
+            )}
           </View>
 
           {/* Stat Pillars: Attended, Missed, Total Held */}
@@ -710,6 +820,28 @@ export default function SubjectDetailStatsScreen() {
               >
                 ({markedSessions.length})
               </Text>
+              {markedSessions.length > COLLAPSED_LECTURES_LIMIT && (
+                <TouchableOpacity
+                  onPress={handleToggleLectures}
+                  hitSlop={10}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isLecturesExpanded
+                      ? 'Collapse recent lectures'
+                      : 'Expand recent lectures'
+                  }
+                  className="ml-1.5 p-1"
+                >
+                  <Reanimated.View style={lecturesChevronStyle}>
+                    <ChevronDownIcon
+                      size={14}
+                      color={colors.textMuted}
+                      strokeWidth={2.2}
+                    />
+                  </Reanimated.View>
+                </TouchableOpacity>
+              )}
             </View>
 
             <Text
@@ -728,79 +860,143 @@ export default function SubjectDetailStatsScreen() {
               </Text>
             </View>
           ) : (
-            markedSessions.map((session, idx) => {
-              const isLast = idx === markedSessions.length - 1;
-              const status = session.status;
+            (() => {
+              const canCollapseLectures = markedSessions.length > COLLAPSED_LECTURES_LIMIT;
+              const visibleLectures =
+                canCollapseLectures && !isLecturesExpanded
+                  ? markedSessions.slice(0, COLLAPSED_LECTURES_LIMIT)
+                  : markedSessions;
 
               return (
-                <View
-                  key={session.id}
-                  style={{
-                    borderBottomColor: colors.divider,
-                    borderBottomWidth: isLast ? 0 : 1,
-                  }}
-                  className="flex-row items-center justify-between py-3"
-                >
-                  <View className="flex-1 pr-3">
-                    <Text
-                      style={[
-                        styles.sfText,
-                        { color: colors.text, letterSpacing: -0.15 },
-                      ]}
-                      className="text-sm font-semibold"
-                    >
-                      {formatSessionLabel(session.date, session.startTime)}
-                    </Text>
-                    {session.slotId === null && (
-                      <Text
-                        style={[styles.sfText, { color: colors.textDim }]}
-                        className="text-[11px] mt-0.5"
-                      >
-                        Extra class
-                      </Text>
-                    )}
-                  </View>
+                <>
+                  {visibleLectures.map((session, idx) => {
+                    const isLast = idx === visibleLectures.length - 1;
+                    const status = session.status;
 
-                  {/* Quick-Flip Status Pill */}
-                  <TouchableOpacity
-                    activeOpacity={0.7}
-                    onPress={() => cycleStatus(session.id, status)}
-                    style={{
-                      borderRadius: 12,
-                      borderCurve: 'continuous',
-                      backgroundColor:
-                        status === 'present'
-                          ? colors.presentBadgeBg
-                          : status === 'absent'
-                          ? colors.absentBadgeBg
-                          : status === 'cancelled'
-                          ? colors.cancelledBadgeBg
-                          : colors.actionBg,
-                    }}
-                    className="px-3 py-1.5 items-center justify-center min-w-[76px]"
-                  >
-                    <Text
-                      style={[
-                        styles.sfText,
-                        {
-                          color:
-                            status === 'present'
-                              ? colors.presentBadgeText
-                              : status === 'absent'
-                              ? colors.absentBadgeText
-                              : status === 'cancelled'
-                              ? colors.cancelledBadgeText
-                              : colors.textMuted,
-                        },
-                      ]}
-                      className="text-xs font-bold capitalize"
-                    >
-                      {status || 'Unmarked'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
+                    return (
+                      <View
+                        key={session.id}
+                        style={{
+                          borderBottomColor: colors.divider,
+                          borderBottomWidth: isLast ? 0 : 1,
+                        }}
+                        className="flex-row items-center justify-between py-3"
+                      >
+                        <View className="flex-1 pr-3">
+                          <Text
+                            style={[
+                              styles.sfText,
+                              { color: colors.text, letterSpacing: -0.15 },
+                            ]}
+                            className="text-sm font-semibold"
+                          >
+                            {formatSessionLabel(session.date, session.startTime)}
+                          </Text>
+                          {session.slotId === null && (
+                            <Text
+                              style={[styles.sfText, { color: colors.textDim }]}
+                              className="text-[11px] mt-0.5"
+                            >
+                              Extra class
+                            </Text>
+                          )}
+                        </View>
+
+                        {/* Quick-Flip Status Pill */}
+                        <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={() => cycleStatus(session.id, status)}
+                          style={{
+                            borderRadius: 12,
+                            borderCurve: 'continuous',
+                            backgroundColor:
+                              status === 'present'
+                                ? colors.presentBadgeBg
+                                : status === 'absent'
+                                ? colors.absentBadgeBg
+                                : status === 'cancelled'
+                                ? colors.cancelledBadgeBg
+                                : colors.actionBg,
+                          }}
+                          className="px-3 py-1.5 items-center justify-center min-w-[76px]"
+                        >
+                          <Text
+                            style={[
+                              styles.sfText,
+                              {
+                                color:
+                                  status === 'present'
+                                    ? colors.presentBadgeText
+                                    : status === 'absent'
+                                    ? colors.absentBadgeText
+                                    : status === 'cancelled'
+                                    ? colors.cancelledBadgeText
+                                    : colors.textMuted,
+                              },
+                            ]}
+                            className="text-xs font-bold capitalize"
+                          >
+                            {status || 'Unmarked'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+
+                  {canCollapseLectures && (
+                    <Reanimated.View style={lecturesToggleStyle} className="mt-2">
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        delayPressIn={0}
+                        onPressIn={onLecturesTogglePressIn}
+                        onPressOut={onLecturesTogglePressOut}
+                        onPress={handleToggleLectures}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          isLecturesExpanded
+                            ? 'Show fewer lectures'
+                            : `Show all ${markedSessions.length} lectures`
+                        }
+                        style={{
+                          backgroundColor: colors.actionBg,
+                          borderRadius: 14,
+                          borderCurve: 'continuous',
+                        }}
+                        className="py-2.5 px-3.5 flex-row items-center justify-center"
+                      >
+                        <Text
+                          style={[
+                            styles.sfText,
+                            {
+                              color: colors.textSecondary,
+                              fontFamily: fontFamilyNames.semiBold,
+                              letterSpacing: -0.1,
+                            },
+                          ]}
+                          className="text-[13px] font-semibold"
+                        >
+                          {isLecturesExpanded
+                            ? 'Show fewer'
+                            : `Show all ${markedSessions.length} lectures`}
+                        </Text>
+                        <Reanimated.View
+                          style={[
+                            { marginLeft: 6 },
+                            lecturesChevronStyle,
+                          ]}
+                        >
+                          <ChevronDownIcon
+                            size={14}
+                            color={colors.textSecondary}
+                            strokeWidth={2.2}
+                          />
+                        </Reanimated.View>
+                      </TouchableOpacity>
+                    </Reanimated.View>
+                  )}
+                </>
               );
-            })
+            })()
           )}
         </View>
       </ScrollView>
