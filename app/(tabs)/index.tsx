@@ -7,6 +7,7 @@ import { useAttendanceStore } from '../../src/store/useAttendanceStore';
 import { DatePillSelector } from '../../src/components/DatePillSelector';
 import { HeroAttendanceCard } from '../../src/components/HeroAttendanceCard';
 import { getTodayDateString } from '../../src/domain/attendance';
+import { addDaysToDate, formatShortPlannerDate } from '../../src/domain/planner';
 import { ClassCard } from '../../src/components/ClassCard';
 import {
   PlusIcon,
@@ -149,6 +150,15 @@ export default function AttendanceScreen() {
   const activePooledStats = pooledStats;
   const activeDaySessions = daySessions;
   const activeSubjectMap = subjectMap;
+  const hasUnmarkedClasses = activeDaySessions.some((s) => s.status === null);
+
+  const todayStr = getTodayDateString();
+  const sectionTitle = useMemo(() => {
+    if (selectedDate === todayStr) return "Today's classes";
+    if (selectedDate === addDaysToDate(todayStr, -1)) return "Yesterday's classes";
+    if (selectedDate === addDaysToDate(todayStr, 1)) return "Tomorrow's classes";
+    return formatShortPlannerDate(selectedDate);
+  }, [selectedDate, todayStr]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -222,29 +232,30 @@ export default function AttendanceScreen() {
               </View>
             )}
 
-            {/* Section Header: Today's Classes & Action Pills */}
+            {/* Section Header: Dynamic Date Title & Action Pills */}
             <View className="flex-row items-center justify-between px-5 mt-4 mb-2">
               <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
                 style={[
                   styles.sfText,
-                  { letterSpacing: -0.3, color: colors.text, flexShrink: 0 },
+                  { letterSpacing: -0.3, color: colors.text, flexShrink: 1 },
                 ]}
                 className="text-[18px] font-bold mr-2"
               >
-                Today's classes
+                {sectionTitle}
               </Text>
 
+              {subjects.length > 0 && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
                 {/* Batch Mark Pill */}
                 <TactilePill
                   accessibilityRole="button"
                   accessibilityLabel="Mark all classes present"
+                  disabled={!hasUnmarkedClasses}
                   onPress={() => {
                     Haptics.selectionAsync();
-                    if (activeDaySessions.length === 0) {
-                      toast.info("No classes scheduled today. Tap '+ Add Subject' to get started");
-                      return;
-                    }
                     const count = batchMarkDay(selectedDate);
                     if (count > 0) {
                       toast.success(
@@ -263,7 +274,7 @@ export default function AttendanceScreen() {
                       backgroundColor: colors.glassBg,
                       shadowColor: colors.cardShadow,
                       flexDirection: 'row',
-                      opacity: activeDaySessions.length === 0 ? 0.6 : 1,
+                      opacity: hasUnmarkedClasses ? 1 : 0.45,
                     },
                   ]}
                 >
@@ -373,6 +384,7 @@ export default function AttendanceScreen() {
                   )}
                 />
               </View>
+              )}
             </View>
           </>
         }
