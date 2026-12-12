@@ -15,6 +15,7 @@ export interface BoundWidgetSessionItem {
   subjectName: string;
   subjectCode: string;
   subjectColor: string;
+  subjectCategory?: string;
   startTime: string;
   endTime: string;
   status: 'present' | 'absent' | 'cancelled' | null;
@@ -28,6 +29,7 @@ export interface BoundWidgetSubjectItem {
   subjectName: string;
   subjectCode: string;
   subjectColor: string;
+  subjectCategory?: string;
   attended: number;
   absent: number;
   totalHeld: number;

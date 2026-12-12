@@ -135,10 +135,10 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.bound_today_widget)
 
             // Header date & remaining count
-            val contextText = if (snapshot != null) {
-                "${snapshot.formattedDate} · ${snapshot.unmarkedCount} left"
-            } else {
-                "Today"
+            val contextText = when {
+                snapshot == null -> "Today"
+                snapshot.isHoliday -> "${snapshot.formattedDate} · Holiday"
+                else -> "${snapshot.formattedDate} · ${snapshot.unmarkedCount} left"
             }
             views.setTextViewText(R.id.widget_date_text, contextText)
 

@@ -43,12 +43,14 @@ export default function RootLayout() {
   // When returning from background, ensure system appearance is re-synced and attendance state refreshed from DB
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
+      const store = useAttendanceStore.getState();
       if (nextState === 'active') {
-        const store = useAttendanceStore.getState();
         if (store.settings.theme === 'system') {
           syncThemeWithSystem('system');
         }
         store.refreshFromDb();
+      } else if (nextState === 'background' || nextState === 'inactive') {
+        store.syncWidget();
       }
     });
     return () => subscription.remove();

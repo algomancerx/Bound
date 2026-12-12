@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#FF0F1014</color>
+    <color name="widget_card_bg">#FF1B1C21</color>
+    <color name="widget_pill_bg">#FF25262E</color>
+    <color name="widget_pill_text">#FFC8C8D2</color>
+    <color name="widget_pill_emerald_bg">#283DDC84</color>
+    <color name="widget_pill_emerald_text">#FF3DDC84</color>
+    <color name="widget_pill_amber_bg">#28FFB020</color>
+    <color name="widget_pill_amber_text">#FFFFB020</color>
+    <color name="widget_text_primary">#FFF5F5F7</color>
+    <color name="widget_text_secondary">#FFB5B5C0</color>
+    <color name="widget_text_muted">#FF8E8E9A</color>
+    <color name="widget_circle_unmarked">#FF25262E</color>
+    <color name="widget_action_icon_unmarked">#FFFFFFFF</color>
+    <color name="widget_logo_stroke">#75FFFFFF</color>
+    <color name="widget_tier_safe">#FF3DDC84</color>
+    <color name="widget_tier_warning">#FFFFB020</color>
+    <color name="widget_tier_danger">#FFFF6B72</color>
+</resources>

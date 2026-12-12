@@ -22,6 +22,7 @@ data class WidgetSessionItem(
     val subjectName: String,
     val subjectCode: String,
     val subjectColor: String,
+    val subjectCategory: String = "general",
     val startTime: String,
     val endTime: String,
     val status: String?, // "present", "absent", "cancelled", null
@@ -35,6 +36,7 @@ data class WidgetSubjectItem(
     val subjectName: String,
     val subjectCode: String,
     val subjectColor: String,
+    val subjectCategory: String = "general",
     val attended: Int,
     val absent: Int,
     val totalHeld: Int,
@@ -149,7 +151,7 @@ object WidgetStorage {
     }
 
     fun saveSnapshotJson(context: Context, jsonStr: String) {
-        getPrefs(context).edit().putString(KEY_SNAPSHOT, jsonStr).apply()
+        getPrefs(context).edit().putString(KEY_SNAPSHOT, jsonStr).commit()
     }
 
     fun getSnapshot(context: Context): WidgetSnapshot? {
@@ -182,6 +184,7 @@ object WidgetStorage {
                         subjectName = s.getString("subjectName"),
                         subjectCode = s.optString("subjectCode", s.getString("subjectName")),
                         subjectColor = s.optString("subjectColor", "#3DDC84"),
+                        subjectCategory = s.optString("subjectCategory", "general"),
                         startTime = s.optString("startTime", "09:00"),
                         endTime = s.optString("endTime", "10:00"),
                         status = if (s.isNull("status")) null else s.getString("status"),
@@ -202,6 +205,7 @@ object WidgetStorage {
                         subjectName = sub.getString("subjectName"),
                         subjectCode = sub.optString("subjectCode", sub.getString("subjectName")),
                         subjectColor = sub.optString("subjectColor", "#3DDC84"),
+                        subjectCategory = sub.optString("subjectCategory", "general"),
                         attended = sub.optInt("attended", 0),
                         absent = sub.optInt("absent", 0),
                         totalHeld = sub.optInt("totalHeld", 0),
@@ -254,6 +258,7 @@ object WidgetStorage {
                     put("subjectName", s.subjectName)
                     put("subjectCode", s.subjectCode)
                     put("subjectColor", s.subjectColor)
+                    put("subjectCategory", s.subjectCategory)
                     put("startTime", s.startTime)
                     put("endTime", s.endTime)
                     put("status", s.status)
@@ -271,6 +276,7 @@ object WidgetStorage {
                     put("subjectName", sub.subjectName)
                     put("subjectCode", sub.subjectCode)
                     put("subjectColor", sub.subjectColor)
+                    put("subjectCategory", sub.subjectCategory)
                     put("attended", sub.attended)
                     put("absent", sub.absent)
                     put("totalHeld", sub.totalHeld)

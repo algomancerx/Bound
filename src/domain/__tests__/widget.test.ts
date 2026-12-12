@@ -123,21 +123,27 @@ test('buildWidgetSnapshot populates all active subjects with accurate tiers even
   assert.equal(phy.statusLabel, 'Can miss 4');
   assert.equal(phy.attended, 37);
   assert.equal(phy.totalHeld, 45);
+  assert.equal(phy.subjectCategory, 'physics');
 
   const eco = snapshot.subjects.find((s) => s.subjectId === 'sub-eco')!;
   assert.equal(eco.percentage, 76);
   assert.equal(eco.tier, 'warning');
   assert.equal(eco.statusLabel, 'Can miss 0');
+  assert.equal(eco.subjectCategory, 'economics');
 
   const cs = snapshot.subjects.find((s) => s.subjectId === 'sub-cs')!;
   assert.equal(cs.percentage, 70.8);
   assert.equal(cs.tier, 'danger');
   assert.equal(cs.statusLabel, 'Attend next 4');
+  assert.equal(cs.subjectCategory, 'computer-science');
 
   const math = snapshot.subjects.find((s) => s.subjectId === 'sub-math')!;
   assert.equal(math.totalHeld, 0);
   assert.equal(math.tier, 'neutral');
   assert.equal(math.statusLabel, 'No classes yet');
+  assert.equal(math.subjectCategory, 'mathematics');
+
+  assert.equal(snapshot.sessions[0].subjectCategory, 'physics');
 });
 
 test('syncWidgetSnapshot recognizes holiday state and falls back safely without native module', () => {
