@@ -14,12 +14,7 @@ import kotlinx.coroutines.runBlocking
 
 class BoundWidgetsModule : Module() {
 
-    private suspend fun refreshAllWidgets(context: Context) {
-        try {
-            BoundTodayWidgetReceiver.updateAllWidgets(context)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+    private suspend fun refreshSubjectWidgets(context: Context) {
         try {
             BoundSubjectWidget().updateAll(context)
         } catch (e: Exception) {
@@ -31,19 +26,29 @@ class BoundWidgetsModule : Module() {
         Name("BoundWidgets")
 
         Function("updateSnapshot") { jsonStr: String ->
-            val context = appContext.reactContext ?: return@Function false
+            val context = appContext.reactContext?.applicationContext ?: return@Function false
             WidgetStorage.saveSnapshotJson(context, jsonStr)
+            try {
+                BoundTodayWidgetReceiver.updateAllWidgets(context)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
             CoroutineScope(Dispatchers.Main).launch {
-                refreshAllWidgets(context)
+                refreshSubjectWidgets(context)
             }
             return@Function true
         }
 
         Function("setEntitlementStatus") { isPro: Boolean ->
-            val context = appContext.reactContext ?: return@Function false
+            val context = appContext.reactContext?.applicationContext ?: return@Function false
             WidgetStorage.setPro(context, isPro)
+            try {
+                BoundTodayWidgetReceiver.updateAllWidgets(context)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
             CoroutineScope(Dispatchers.Main).launch {
-                refreshAllWidgets(context)
+                refreshSubjectWidgets(context)
             }
             return@Function true
         }
@@ -59,9 +64,14 @@ class BoundWidgetsModule : Module() {
         }
 
         AsyncFunction("requestWidgetUpdate") {
-            val context = appContext.reactContext ?: return@AsyncFunction false
+            val context = appContext.reactContext?.applicationContext ?: return@AsyncFunction false
+            try {
+                BoundTodayWidgetReceiver.updateAllWidgets(context)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
             runBlocking {
-                refreshAllWidgets(context)
+                refreshSubjectWidgets(context)
             }
             return@AsyncFunction true
         }

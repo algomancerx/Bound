@@ -5,31 +5,35 @@
     android:viewportHeight="512">
   <!-- Medallion base -->
   <path
-      android:fillColor="#22242C"
+      android:fillColor="#FF22242C"
       android:pathData="M256,256 m-230,0 a230,230 0 1,0 460,0 a230,230 0 1,0 -460,0" />
-  <!-- Medallion stroke -->
+  <!-- Medallion subtle border matching BoundLogo.tsx -->
   <path
       android:fillColor="#00000000"
-      android:strokeColor="#3DDC84"
-      android:strokeWidth="16"
+      android:strokeColor="@color/widget_logo_stroke"
+      android:strokeWidth="14"
       android:pathData="M256,256 m-230,0 a230,230 0 1,0 460,0 a230,230 0 1,0 -460,0" />
-  <!-- Wave ribbons -->
-  <path
-      android:fillColor="#00000000"
-      android:strokeColor="#1E9BFF"
-      android:strokeWidth="32"
-      android:strokeLineCap="round"
-      android:pathData="M50,271 C150,271 180,206 256,206 C332,206 362,142 462,142" />
-  <path
-      android:fillColor="#00000000"
-      android:strokeColor="#3DDC84"
-      android:strokeWidth="32"
-      android:strokeLineCap="round"
-      android:pathData="M50,321 C150,321 180,256 256,256 C332,256 362,191 462,191" />
-  <path
-      android:fillColor="#00000000"
-      android:strokeColor="#FFB020"
-      android:strokeWidth="32"
-      android:strokeLineCap="round"
-      android:pathData="M50,370 C150,370 180,306 256,306 C332,306 362,241 462,241" />
+  <!-- Clipped Tri-Track Harmonic Wave Ribbons -->
+  <group>
+    <clip-path
+        android:pathData="M256,256 m-218,0 a218,218 0 1,0 436,0 a218,218 0 1,0 -436,0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF1E9BFF"
+        android:strokeWidth="34"
+        android:strokeLineCap="round"
+        android:pathData="M-25,271 C106,271 162,206 256,206 C350,206 406,142 537,142" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF3DDC84"
+        android:strokeWidth="34"
+        android:strokeLineCap="round"
+        android:pathData="M-25,321 C106,321 162,256 256,256 C350,256 406,191 537,191" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFB020"
+        android:strokeWidth="34"
+        android:strokeLineCap="round"
+        android:pathData="M-25,370 C106,370 162,306 256,306 C350,306 406,241 537,241" />
+  </group>
 </vector>

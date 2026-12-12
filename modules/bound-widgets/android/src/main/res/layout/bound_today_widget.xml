@@ -37,7 +37,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:text="Bound"
-                android:textColor="#FFF5F5F7"
+                android:textColor="@color/widget_text_primary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -49,7 +49,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Today"
-                android:textColor="#FFB5B5C0"
+                android:textColor="@color/widget_text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -66,17 +66,19 @@
             android:visibility="gone">
 
             <ImageView
+                android:id="@+id/widget_btn_all_present_icon"
                 android:layout_width="13dp"
                 android:layout_height="13dp"
                 android:contentDescription="All Present"
-                android:src="@drawable/ic_widget_check_all" />
+                android:src="@drawable/ic_widget_check_all"
+                android:tint="@color/widget_pill_text" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="5dp"
                 android:text="All Present"
-                android:textColor="#FFC8C8D2"
+                android:textColor="@color/widget_pill_text"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -94,17 +96,19 @@
             android:visibility="gone">
 
             <ImageView
+                android:id="@+id/widget_badge_all_marked_icon"
                 android:layout_width="12dp"
                 android:layout_height="12dp"
                 android:contentDescription="All Marked"
-                android:src="@drawable/ic_widget_check" />
+                android:src="@drawable/ic_widget_check"
+                android:tint="@color/widget_pill_emerald_text" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="5dp"
                 android:text="All Marked"
-                android:textColor="#FF3DDC84"
+                android:textColor="@color/widget_pill_emerald_text"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -132,7 +136,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:text="Pro"
-                android:textColor="#FFFFB020"
+                android:textColor="@color/widget_pill_amber_text"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -172,7 +176,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:text="Tap to open Bound"
-            android:textColor="#FFB5B5C0"
+            android:textColor="@color/widget_text_secondary"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -182,7 +186,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:gravity="center"
-            android:textColor="#FF8E8E9A"
+            android:textColor="@color/widget_text_muted"
             android:textSize="11sp"
             android:visibility="gone" />
     </LinearLayout>
@@ -210,7 +214,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="Unlock Today's Classes Widget"
-            android:textColor="#FFF5F5F7"
+            android:textColor="@color/widget_text_primary"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -219,7 +223,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
             android:text="One-tap marking from your home screen with Bound Pro"
-            android:textColor="#FF8E8E9A"
+            android:textColor="@color/widget_text_muted"
             android:textSize="11sp" />
     </LinearLayout>
 

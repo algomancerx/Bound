@@ -17,7 +17,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <!-- Subject Initial Squircle (32x32dp) -->
+        <!-- Subject Category Squircle (32x32dp) -->
         <FrameLayout
             android:layout_width="32dp"
             android:layout_height="32dp">
@@ -29,15 +29,13 @@
                 android:contentDescription="Subject color"
                 android:src="@drawable/bg_widget_squircle" />
 
-            <TextView
-                android:id="@+id/widget_subject_initial"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="VP"
-                android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+            <ImageView
+                android:id="@+id/widget_subject_icon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:contentDescription="Subject icon"
+                android:src="@drawable/ic_subject_general" />
         </FrameLayout>
 
         <!-- Subject Code, Percentage, Time & Status Label -->
@@ -61,7 +59,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="VPA"
-                    android:textColor="#FFF5F5F7"
+                    android:textColor="@color/widget_text_primary"
                     android:textSize="12.5sp"
                     android:textStyle="bold" />
 
@@ -72,7 +70,7 @@
                     android:layout_marginStart="5dp"
                     android:maxLines="1"
                     android:text="0.0%"
-                    android:textColor="#FF3DDC84"
+                    android:textColor="@color/widget_tier_safe"
                     android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -85,7 +83,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="9:00 AM · Attend next 27"
-                android:textColor="#FF8E8E9A"
+                android:textColor="@color/widget_text_muted"
                 android:textSize="10sp" />
         </LinearLayout>
     </LinearLayout>
@@ -105,6 +103,7 @@
             android:src="@drawable/bg_widget_circle_dark" />
 
         <ImageView
+            android:id="@+id/widget_btn_present_icon"
             android:layout_width="15dp"
             android:layout_height="15dp"
             android:layout_gravity="center"
@@ -126,6 +125,7 @@
             android:src="@drawable/bg_widget_circle_dark" />
 
         <ImageView
+            android:id="@+id/widget_btn_absent_icon"
             android:layout_width="14dp"
             android:layout_height="14dp"
             android:layout_gravity="center"

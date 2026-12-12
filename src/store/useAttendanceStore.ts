@@ -53,23 +53,6 @@ const debouncedSyncNotifications = (
   }, 400);
 };
 
-let widgetSyncTimer: ReturnType<typeof setTimeout> | null = null;
-const debouncedSyncWidget = (
-  subjects: Subject[],
-  sessions: Session[],
-  holidays: Holiday[],
-  settings: Settings,
-  isPro: boolean
-) => {
-  if (widgetSyncTimer) {
-    clearTimeout(widgetSyncTimer);
-  }
-  widgetSyncTimer = setTimeout(() => {
-    syncWidgetSnapshot(subjects, sessions, holidays, settings, isPro);
-    widgetSyncTimer = null;
-  }, 200);
-};
-
 /**
  * Applies any pending attendance markings queued by native Android widgets into
  * expo-sqlite and returns the reconciled session list.
@@ -232,7 +215,7 @@ export const useAttendanceStore = create<AttendanceStoreState>((set, get) => ({
 
   syncWidget: () => {
     const { subjects, sessions, holidays, settings, isPro } = get();
-    debouncedSyncWidget(subjects, sessions, holidays, settings, isPro);
+    syncWidgetSnapshot(subjects, sessions, holidays, settings, isPro);
   },
 
   refreshFromDb: () => {

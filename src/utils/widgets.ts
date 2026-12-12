@@ -19,6 +19,7 @@ import {
   getTodayDateString,
   formatTime12h,
 } from '../domain/attendance.ts';
+import { detectSubjectCategory } from '../domain/subjectCategory.ts';
 
 /**
  * Builds a pre-computed snapshot payload from Bound's relational state for Android Glance widgets.
@@ -43,6 +44,7 @@ export function buildWidgetSnapshot(
     subjectMap.set(sub.id, sub);
     const stats = computeSubjectStats(sub, sessions, holidaysSet, settings.globalTargetPct);
     subjectStatsMap.set(sub.id, stats);
+    const categoryKey = detectSubjectCategory(sub.name, sub.code).key;
 
     let tier: BoundWidgetSubjectItem['tier'] = 'safe';
     if (stats.totalHeld === 0) {
@@ -58,6 +60,7 @@ export function buildWidgetSnapshot(
       subjectName: sub.name,
       subjectCode: sub.code || sub.name,
       subjectColor: sub.color || '#3DDC84',
+      subjectCategory: categoryKey,
       attended: stats.attended,
       absent: stats.absent,
       totalHeld: stats.totalHeld,
@@ -98,6 +101,7 @@ export function buildWidgetSnapshot(
 
     const stats = subjectStatsMap.get(session.subjectId);
     const pct = stats?.percentage ?? 0;
+    const categoryKey = detectSubjectCategory(sub.name, sub.code).key;
 
     let statusColor = '#3DDC84'; // Safe
     if (stats?.isBelow) {
@@ -112,6 +116,7 @@ export function buildWidgetSnapshot(
       subjectName: sub.name,
       subjectCode: sub.code || sub.name,
       subjectColor: sub.color || '#3DDC84',
+      subjectCategory: categoryKey,
       startTime: formatTime12h(session.startTime),
       endTime: formatTime12h(session.endTime),
       status: session.status,
