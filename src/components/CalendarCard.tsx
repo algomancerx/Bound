@@ -181,6 +181,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
 
   // Single-accordion expanded date for week view (only one day card open at a time)
   const [expandedDate, setExpandedDate] = useState<string | null>(selectedDate);
+  const lastInternalSelectRef = useRef<string | null>(null);
 
   // Sync state when selectedDate changes externally
   useEffect(() => {
@@ -191,6 +192,10 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
     }
     const mon = getMondayOfDate(selectedDate);
     setCurrentWeekMonday(mon);
+    if (lastInternalSelectRef.current === selectedDate) {
+      lastInternalSelectRef.current = null;
+      return;
+    }
     setExpandedDate(selectedDate);
   }, [selectedDate]);
 
@@ -654,8 +659,11 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                   colors={colors}
                   onPress={() => {
                     Haptics.selectionAsync();
-                    onSelectDate(dateStr);
                     setExpandedDate(dateStr);
+                    if (selectedDate !== dateStr) {
+                      lastInternalSelectRef.current = dateStr;
+                      onSelectDate(dateStr);
+                    }
                   }}
                 />
               );
@@ -682,9 +690,20 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                   subjectsMap={subjectsMap}
                   isCollapsed={isCollapsed}
                   onToggleCollapse={() => {
-                    setExpandedDate((prev) => (prev === dateStr ? null : dateStr));
+                    const willExpand = expandedDate !== dateStr;
+                    setExpandedDate(willExpand ? dateStr : null);
+                    if (selectedDate !== dateStr) {
+                      lastInternalSelectRef.current = dateStr;
+                      onSelectDate(dateStr);
+                    }
                   }}
-                  onSelect={() => onSelectDate(dateStr)}
+                  onSelect={() => {
+                    setExpandedDate(dateStr);
+                    if (selectedDate !== dateStr) {
+                      lastInternalSelectRef.current = dateStr;
+                      onSelectDate(dateStr);
+                    }
+                  }}
                 />
               );
             })}
@@ -777,6 +796,7 @@ const WeekDateCell: React.FC<WeekDateCellProps> = ({
   return (
     <TouchableOpacity
       activeOpacity={0.85}
+      delayPressIn={0}
       accessibilityRole="button"
       accessibilityLabel={`${formatCardDate(dateStr)}${status ? `, attendance: ${status}` : ''}${isSelected ? ', selected' : ''}`}
       accessibilityState={{ selected: isSelected }}
@@ -900,7 +920,6 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
 
   const handleHeaderPress = () => {
     Haptics.selectionAsync();
-    onSelect();
     onToggleCollapse();
   };
 
@@ -910,7 +929,7 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
     ? undefined
     : LinearTransition.duration(200).easing(EMIL_EASE_OUT);
 
-  // If 0 classes, render quiet minimal card matching mockup with tactile press feedback
+  // If 0 classes, render quiet minimal card matching mockup with edge-to-edge hitbox
   if (sessions.length === 0) {
     return (
       <Reanimated.View layout={cardLayout} style={headerScaleStyle}>
@@ -926,10 +945,11 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
               ? 'transparent'
               : 'rgba(0, 0, 0, 0.04)',
           }}
-          className="mb-2.5 p-3.5"
+          className="mb-2.5 overflow-hidden"
         >
           <TouchableOpacity
             activeOpacity={0.88}
+            delayPressIn={0}
             accessibilityRole="button"
             accessibilityLabel={`${dayTitle}, no classes recorded${isToday ? ', today' : ''}`}
             onPressIn={onPressIn}
@@ -938,7 +958,8 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
               Haptics.selectionAsync();
               onSelect();
             }}
-            className="flex-row items-center justify-between"
+            style={{ minHeight: 56 }}
+            className="flex-row items-center justify-between p-3.5"
           >
           <View>
             <Text
@@ -993,18 +1014,20 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
           ? 'transparent'
           : 'rgba(0, 0, 0, 0.04)',
       }}
-      className="mb-2.5 p-3.5 overflow-hidden"
+      className="mb-2.5 overflow-hidden"
     >
       <Reanimated.View style={headerScaleStyle}>
         <TouchableOpacity
           activeOpacity={0.88}
+          delayPressIn={0}
           accessibilityRole="button"
           accessibilityLabel={`${dayTitle}, ${summary ? summary.text : `${sessions.length} classes`}. Tap to ${isCollapsed ? 'expand' : 'collapse'}.`}
           accessibilityState={{ expanded: !isCollapsed }}
           onPressIn={onPressIn}
           onPressOut={onPressOut}
           onPress={handleHeaderPress}
-          className="flex-row items-center justify-between"
+          style={{ minHeight: 48 }}
+          className="flex-row items-center justify-between px-3.5 py-3.5"
         >
           <View className="flex-row items-center flex-1 pr-2">
             <Text
@@ -1092,7 +1115,7 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
         <Reanimated.View
           entering={shouldReduceMotion ? undefined : FadeIn.duration(180).easing(EMIL_EASE_OUT)}
           exiting={shouldReduceMotion ? undefined : FadeOut.duration(120)}
-          className="mt-2.5 pt-2 border-t border-[rgba(0,0,0,0.05)] dark:border-[rgba(255,255,255,0.06)]"
+          className="mx-3.5 pb-3.5 pt-2 border-t border-[rgba(0,0,0,0.05)] dark:border-[rgba(255,255,255,0.06)]"
         >
           {sessions.map((ses, idx) => {
             const sub = subjectsMap.get(ses.subjectId);

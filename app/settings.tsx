@@ -87,7 +87,7 @@ const TactileCloseButton: React.FC<TactileCloseButtonProps> = ({ onPress }) => {
             shadowColor: colors.cardShadow,
           },
         ]}
-        className="w-9 h-9 rounded-full items-center justify-center"
+        className="w-10 h-10 rounded-full items-center justify-center"
       >
         <CloseIcon size={16} color={colors.textSecondary} strokeWidth={2.4} />
       </TouchableOpacity>

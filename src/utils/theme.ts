@@ -16,7 +16,7 @@ export const darkPalette = {
   text: '#F5F5F7', // text #F5F5F7
   textSecondary: 'rgba(245, 245, 247, 0.70)',
   textMuted: '#A4A4B0', // subtext #A4A4B0
-  textDim: 'rgba(245, 245, 247, 0.35)',
+  textDim: 'rgba(245, 245, 247, 0.58)',
 
   // Glass & Layering
   glassBg: 'rgba(30, 32, 40, 0.50)', // liquid glass dark

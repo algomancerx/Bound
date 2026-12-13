@@ -44,10 +44,10 @@ const SubjectRow: React.FC<{
   const statusColor = isZeroState
     ? colors.textMuted
     : isSafe
-    ? isDark ? '#3DDC84' : '#15803D'
+    ? colors.statusSafe
     : isClose
-    ? isDark ? '#FFB020' : '#D97706'
-    : isDark ? '#FF6B72' : '#E11D48';
+    ? colors.statusWarning
+    : colors.statusDanger;
 
   const onPressIn = () => {
     Animated.timing(scale, {

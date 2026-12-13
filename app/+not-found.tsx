@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { Link, Stack } from 'expo-router';
 import { useTheme } from '../src/utils/theme';
+import { fontFamilyNames } from '../src/utils/typography';
 import { Haptics } from '../src/utils/haptics';
 
 export default function NotFoundScreen() {
@@ -96,6 +97,6 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   sfText: {
-    fontFamily: Platform.OS === 'ios' ? 'System' : undefined,
+    fontFamily: fontFamilyNames.semiBold,
   },
 });

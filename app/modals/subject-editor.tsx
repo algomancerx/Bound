@@ -30,6 +30,16 @@ import {
   formatTime12h,
   formatTimeRange12h,
 } from '../../src/domain/attendance';
+import Reanimated, {
+  Easing as ReanimatedEasing,
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import {
   CloseIcon,
   CheckIcon,
@@ -38,9 +48,12 @@ import {
   ArrowRightIcon,
   ClockIcon,
   AlertTriangleIcon,
+  ChevronDownIcon,
 } from '../../src/components/icons';
 import { fontFamilyNames } from '../../src/utils/typography';
 import { useTheme } from '../../src/utils/theme';
+
+const EMIL_EASE_OUT = ReanimatedEasing.bezier(0.23, 1, 0.32, 1);
 import { Haptics } from '../../src/utils/haptics';
 import {
   SubjectDuotoneIcon,
@@ -288,6 +301,27 @@ export default function SubjectEditorModal() {
   const [baselineAbsent, setBaselineAbsent] = useState(
     String(existingSubject?.baselineAbsent ?? 0)
   );
+  const hasInitialPriorData = Boolean(
+    existingSubject?.targetPct ||
+      (existingSubject?.baselinePresent ?? 0) > 0 ||
+      (existingSubject?.baselineAbsent ?? 0) > 0
+  );
+  const [showPriorClasses, setShowPriorClasses] = useState(hasInitialPriorData);
+  const shouldReduceMotion = useReducedMotion() ?? false;
+  const priorChevronDeg = useSharedValue(hasInitialPriorData ? 180 : 0);
+
+  useEffect(() => {
+    const targetDeg = showPriorClasses ? 180 : 0;
+    if (shouldReduceMotion) {
+      priorChevronDeg.set(targetDeg);
+    } else {
+      priorChevronDeg.set(withTiming(targetDeg, { duration: 200, easing: EMIL_EASE_OUT }));
+    }
+  }, [showPriorClasses, shouldReduceMotion]);
+
+  const priorChevronStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${priorChevronDeg.get()}deg` }],
+  }));
 
   const detectedCategory = useMemo(
     () => detectSubjectCategory(name, code),
@@ -976,8 +1010,9 @@ export default function SubjectEditorModal() {
           </View>
         </View>
 
-        {/* Target & Baseline History Card */}
-        <View
+        {/* Target & Baseline History Card (collapsed by default for new subjects) */}
+        <Reanimated.View
+          layout={shouldReduceMotion ? undefined : LinearTransition.duration(200).easing(EMIL_EASE_OUT)}
           style={[
             styles.cardContainer,
             {
@@ -985,106 +1020,136 @@ export default function SubjectEditorModal() {
               shadowColor: colors.cardShadow,
             },
           ]}
-          className="p-5 my-2 rounded-[28px]"
+          className="px-5 py-4 my-2 rounded-[28px] overflow-hidden"
         >
-          <Text
-            style={{ color: colors.text }}
-            className="text-base font-bold mb-1"
+          <TouchableOpacity
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Already mid-semester? Add prior classes"
+            accessibilityState={{ expanded: showPriorClasses }}
+            onPress={() => {
+              Haptics.selectionAsync();
+              setShowPriorClasses((prev) => !prev);
+            }}
+            className="flex-row items-center justify-between"
           >
-            Target & Past History
-          </Text>
-          <Text
-            style={{ color: colors.textMuted }}
-            className="text-xs mb-3"
-          >
-            Enter past classes already attended/missed this semester (optional).
-          </Text>
-
-          <View className="flex-row justify-between space-x-2 mb-3">
-            <View className="flex-1 mr-1">
+            <View className="flex-1 pr-3">
+              <Text
+                style={{ color: colors.text }}
+                className="text-[15px] font-bold"
+              >
+                Already mid-semester? Add prior classes
+              </Text>
               <Text
                 style={{ color: colors.textMuted }}
-                className="text-xs font-semibold mb-1"
+                className="text-xs mt-0.5"
               >
-                Target %
+                {targetPct
+                  ? `Custom ${targetPct}% target`
+                  : `Default ${settings.globalTargetPct}% target`}
+                {(parseInt(baselinePresent, 10) || 0) > 0 || (parseInt(baselineAbsent, 10) || 0) > 0
+                  ? ` · ${parseInt(baselinePresent, 10) || 0} attended, ${parseInt(baselineAbsent, 10) || 0} missed`
+                  : ' · Optional'}
               </Text>
-              <View className="relative justify-center">
-                <TextInput
-                  placeholder={String(settings.globalTargetPct)}
-                  placeholderTextColor={colors.placeholderText}
-                  value={targetPct}
-                  maxLength={5}
-                  onChangeText={(val) => setTargetPct(sanitizeFloat(val))}
-                  keyboardType="decimal-pad"
-                  returnKeyType="done"
-                  onSubmitEditing={Keyboard.dismiss}
-                  style={{
-                    backgroundColor: colors.inputBg,
-                    borderColor: colors.inputBorder,
-                    color: colors.text,
-                  }}
-                  className="p-3 pr-7 rounded-xl border text-sm font-semibold"
-                />
-                <Text
-                  style={{ color: colors.textMuted }}
-                  className="absolute right-3 text-xs font-bold pointer-events-none"
-                >
-                  %
-                </Text>
+            </View>
+            <Reanimated.View style={priorChevronStyle} className="p-1">
+              <ChevronDownIcon size={16} color={colors.textMuted} strokeWidth={2.3} />
+            </Reanimated.View>
+          </TouchableOpacity>
+
+          {showPriorClasses && (
+            <Reanimated.View
+              entering={shouldReduceMotion ? undefined : FadeIn.duration(180).easing(EMIL_EASE_OUT)}
+              exiting={shouldReduceMotion ? undefined : FadeOut.duration(120)}
+              className="mt-4 pt-3.5 border-t border-[rgba(0,0,0,0.06)] dark:border-[rgba(255,255,255,0.08)]"
+            >
+              <View className="flex-row justify-between space-x-2">
+                <View className="flex-1 mr-1">
+                  <Text
+                    style={{ color: colors.textMuted }}
+                    className="text-xs font-semibold mb-1"
+                  >
+                    Target %
+                  </Text>
+                  <View className="relative justify-center">
+                    <TextInput
+                      placeholder={String(settings.globalTargetPct)}
+                      placeholderTextColor={colors.placeholderText}
+                      value={targetPct}
+                      maxLength={5}
+                      onChangeText={(val) => setTargetPct(sanitizeFloat(val))}
+                      keyboardType="decimal-pad"
+                      returnKeyType="done"
+                      onSubmitEditing={Keyboard.dismiss}
+                      style={{
+                        backgroundColor: colors.inputBg,
+                        borderColor: colors.inputBorder,
+                        color: colors.text,
+                      }}
+                      className="p-3 pr-7 rounded-xl border text-sm font-semibold"
+                    />
+                    <Text
+                      style={{ color: colors.textMuted }}
+                      className="absolute right-3 text-xs font-bold pointer-events-none"
+                    >
+                      %
+                    </Text>
+                  </View>
+                </View>
+
+                <View className="flex-1 mx-1">
+                  <Text
+                    style={{ color: colors.textMuted }}
+                    className="text-xs font-semibold mb-1"
+                  >
+                    Attended
+                  </Text>
+                  <TextInput
+                    value={baselinePresent}
+                    maxLength={5}
+                    onChangeText={(val) => setBaselinePresent(sanitizeInteger(val))}
+                    placeholder="0"
+                    placeholderTextColor={colors.placeholderText}
+                    keyboardType="number-pad"
+                    returnKeyType="done"
+                    onSubmitEditing={Keyboard.dismiss}
+                    style={{
+                      backgroundColor: colors.inputBg,
+                      borderColor: colors.inputBorder,
+                      color: colors.text,
+                    }}
+                    className="p-3 rounded-xl border text-sm font-semibold"
+                  />
+                </View>
+
+                <View className="flex-1 ml-1">
+                  <Text
+                    style={{ color: colors.textMuted }}
+                    className="text-xs font-semibold mb-1"
+                  >
+                    Missed
+                  </Text>
+                  <TextInput
+                    value={baselineAbsent}
+                    maxLength={5}
+                    onChangeText={(val) => setBaselineAbsent(sanitizeInteger(val))}
+                    placeholder="0"
+                    placeholderTextColor={colors.placeholderText}
+                    keyboardType="number-pad"
+                    returnKeyType="done"
+                    onSubmitEditing={Keyboard.dismiss}
+                    style={{
+                      backgroundColor: colors.inputBg,
+                      borderColor: colors.inputBorder,
+                      color: colors.text,
+                    }}
+                    className="p-3 rounded-xl border text-sm font-semibold"
+                  />
+                </View>
               </View>
-            </View>
-
-            <View className="flex-1 mx-1">
-              <Text
-                style={{ color: colors.textMuted }}
-                className="text-xs font-semibold mb-1"
-              >
-                Attended
-              </Text>
-              <TextInput
-                value={baselinePresent}
-                maxLength={5}
-                onChangeText={(val) => setBaselinePresent(sanitizeInteger(val))}
-                placeholder="0"
-                placeholderTextColor={colors.placeholderText}
-                keyboardType="number-pad"
-                returnKeyType="done"
-                onSubmitEditing={Keyboard.dismiss}
-                style={{
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.inputBorder,
-                  color: colors.text,
-                }}
-                className="p-3 rounded-xl border text-sm font-semibold"
-              />
-            </View>
-
-            <View className="flex-1 ml-1">
-              <Text
-                style={{ color: colors.textMuted }}
-                className="text-xs font-semibold mb-1"
-              >
-                Missed
-              </Text>
-              <TextInput
-                value={baselineAbsent}
-                maxLength={5}
-                onChangeText={(val) => setBaselineAbsent(sanitizeInteger(val))}
-                placeholder="0"
-                placeholderTextColor={colors.placeholderText}
-                keyboardType="number-pad"
-                returnKeyType="done"
-                onSubmitEditing={Keyboard.dismiss}
-                style={{
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.inputBorder,
-                  color: colors.text,
-                }}
-                className="p-3 rounded-xl border text-sm font-semibold"
-              />
-            </View>
-          </View>
-        </View>
+            </Reanimated.View>
+          )}
+        </Reanimated.View>
 
         {/* Weekly Timetable Schedule Slots Card */}
         <View

@@ -9,6 +9,7 @@ import { HeroAttendanceCard } from '../../src/components/HeroAttendanceCard';
 import { getTodayDateString } from '../../src/domain/attendance';
 import { addDaysToDate, formatShortPlannerDate } from '../../src/domain/planner';
 import { ClassCard } from '../../src/components/ClassCard';
+import Reanimated, { Easing, FadeIn, useReducedMotion } from 'react-native-reanimated';
 import {
   PlusIcon,
   CalendarIcon,
@@ -17,11 +18,14 @@ import {
   CalendarSparklesIcon,
   CalendarOffIcon,
   CalendarPlusIcon,
+  CircleCheckIcon,
 } from '../../src/components/icons';
 import { DropdownMenu } from '../../src/components/DropdownMenu';
 import { useTheme } from '../../src/utils/theme';
 import { fontFamilyNames } from '../../src/utils/typography';
 import { toast } from 'sonner-native';
+
+const EMIL_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 interface TactilePillProps {
   onPress: () => void;
@@ -147,10 +151,13 @@ export default function AttendanceScreen() {
     return () => sub.remove();
   }, [setSelectedDate]);
 
+  const shouldReduceMotion = useReducedMotion() ?? false;
   const activePooledStats = pooledStats;
   const activeDaySessions = daySessions;
   const activeSubjectMap = subjectMap;
   const hasUnmarkedClasses = activeDaySessions.some((s) => s.status === null);
+  const isDayComplete =
+    activeDaySessions.length > 0 && !hasUnmarkedClasses && !isHoliday;
 
   const todayStr = getTodayDateString();
   const sectionTitle = useMemo(() => {
@@ -196,11 +203,11 @@ export default function AttendanceScreen() {
                   <View className="flex-row items-center mb-0.5">
                     <CalendarSparklesIcon
                       size={16}
-                      color={isDark ? '#FFB020' : '#D97706'}
+                      color={colors.statusWarning}
                       strokeWidth={2}
                     />
                     <Text
-                      style={{ color: isDark ? '#FFB020' : '#D97706' }}
+                      style={{ color: colors.statusWarning }}
                       className="text-sm font-bold ml-1.5"
                     >
                       Holiday Marked
@@ -223,7 +230,7 @@ export default function AttendanceScreen() {
                   className="px-3 py-1.5 rounded-full"
                 >
                   <Text
-                    style={{ color: isDark ? '#FFB020' : '#D97706' }}
+                    style={{ color: colors.statusWarning }}
                     className="text-xs font-bold"
                   >
                     Undo
@@ -255,15 +262,22 @@ export default function AttendanceScreen() {
                   accessibilityLabel="Mark all classes present"
                   disabled={!hasUnmarkedClasses}
                   onPress={() => {
-                    Haptics.selectionAsync();
                     const count = batchMarkDay(selectedDate);
                     if (count > 0) {
+                      if (!isHoliday) {
+                        Haptics.notificationAsync(
+                          Haptics.NotificationFeedbackType.Success
+                        );
+                      } else {
+                        Haptics.selectionAsync();
+                      }
                       toast.success(
                         count === 1
                           ? 'Class marked Present'
                           : `All ${count} classes marked Present`
                       );
                     } else {
+                      Haptics.selectionAsync();
                       toast.info('All classes are already marked');
                     }
                   }}
@@ -330,7 +344,7 @@ export default function AttendanceScreen() {
                       icon: isHoliday ? (
                         <CalendarOffIcon
                           size={16}
-                          color={isDark ? '#FFB020' : '#D97706'}
+                          color={colors.statusWarning}
                           strokeWidth={2}
                         />
                       ) : (
@@ -360,7 +374,7 @@ export default function AttendanceScreen() {
                       style={[
                         styles.pillButton,
                         {
-                          width: 34,
+                          width: 38,
                           backgroundColor: isHoliday
                             ? isDark
                               ? 'rgba(245, 158, 11, 0.20)'
@@ -374,9 +388,7 @@ export default function AttendanceScreen() {
                         size={16}
                         color={
                           isHoliday
-                            ? isDark
-                              ? '#FFB020'
-                              : '#D97706'
+                            ? colors.statusWarning
                             : colors.textSecondary
                         }
                       />
@@ -442,15 +454,15 @@ export default function AttendanceScreen() {
                 accessibilityLabel="Add Your First Subject"
                 onPress={() => router.push('/modals/subject-editor')}
                 style={{
-                  backgroundColor: '#00BF63',
+                  backgroundColor: colors.primaryButton,
                   paddingHorizontal: 20,
                   paddingVertical: 12,
                   borderRadius: 999,
                 }}
                 className="flex-row items-center gap-2"
               >
-                <PlusIcon size={16} color="#06210F" strokeWidth={2.6} />
-                <Text style={[styles.sfText, { color: '#06210F', fontWeight: '800', fontSize: 13 }]}>
+                <PlusIcon size={16} color={colors.primaryButtonText} strokeWidth={2.6} />
+                <Text style={[styles.sfText, { color: colors.primaryButtonText, fontWeight: '800', fontSize: 13 }]}>
                   Add Your First Subject
                 </Text>
               </TouchableOpacity>
@@ -479,10 +491,57 @@ export default function AttendanceScreen() {
               primaryLabel={settings.primaryCardLabel}
               bufferLabel={st?.statusLabel}
               bufferTier={bufferTier}
-              onMark={(status) => markSession(session.id, status)}
+              onMark={(status) => {
+                const isLastUnmarked =
+                  !isHoliday &&
+                  session.status === null &&
+                  activeDaySessions.every(
+                    (s) => s.id === session.id || s.status !== null
+                  );
+                markSession(session.id, status);
+                if (isLastUnmarked) {
+                  Haptics.notificationAsync(
+                    Haptics.NotificationFeedbackType.Success
+                  );
+                }
+              }}
             />
           );
         }}
+        ListFooterComponent={
+          isDayComplete ? (
+            <Reanimated.View
+              entering={
+                shouldReduceMotion
+                  ? undefined
+                  : FadeIn.duration(220).easing(EMIL_EASE_OUT)
+              }
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingVertical: 14,
+                gap: 6,
+              }}
+            >
+              <CircleCheckIcon size={14} color={colors.statusSafe} />
+              <Text
+                style={[
+                  styles.sfText,
+                  {
+                    color: colors.textMuted,
+                    fontSize: 12.5,
+                    fontWeight: '600',
+                  },
+                ]}
+              >
+                {selectedDate === todayStr
+                  ? 'All done for today'
+                  : 'All classes marked'}
+              </Text>
+            </Reanimated.View>
+          ) : undefined
+        }
       />
 
     </View>
@@ -491,8 +550,8 @@ export default function AttendanceScreen() {
 
 const styles = StyleSheet.create({
   pillButton: {
-    height: 34,
-    borderRadius: 17,
+    height: 38,
+    borderRadius: 19,
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',

@@ -7,6 +7,7 @@ import { useAttendanceStore } from '../../src/store/useAttendanceStore';
 import { SubjectCard } from '../../src/components/SubjectCard';
 import { SearchIcon, CloseIcon, SubjectsIcon, BookPlusIcon } from '../../src/components/icons';
 import { useTheme } from '../../src/utils/theme';
+import { fontFamilyNames } from '../../src/utils/typography';
 
 export default function SubjectsScreen() {
   const router = useRouter();
@@ -15,18 +16,45 @@ export default function SubjectsScreen() {
   const { getAllSubjectStats } = useAttendanceStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [sortMode, setSortMode] = useState<'lowest' | 'az'>('lowest');
 
   const statsList = getAllSubjectStats();
 
   const filteredStats = useMemo(() => {
-    if (!searchQuery.trim()) return statsList;
-    const q = searchQuery.toLowerCase();
-    return statsList.filter(
-      (s) =>
-        s.subject.name.toLowerCase().includes(q) ||
-        s.subject.code.toLowerCase().includes(q)
-    );
-  }, [statsList, searchQuery]);
+    const base = !searchQuery.trim()
+      ? statsList
+      : statsList.filter((s) => {
+          const q = searchQuery.toLowerCase();
+          return (
+            s.subject.name.toLowerCase().includes(q) ||
+            s.subject.code.toLowerCase().includes(q)
+          );
+        });
+
+    const sorted = [...base];
+    if (sortMode === 'az') {
+      sorted.sort((a, b) => a.subject.name.localeCompare(b.subject.name));
+    } else {
+      sorted.sort((a, b) => {
+        if (a.totalHeld === 0 && b.totalHeld > 0) return 1;
+        if (a.totalHeld > 0 && b.totalHeld === 0) return -1;
+        if (a.percentage !== b.percentage) return a.percentage - b.percentage;
+        return a.subject.name.localeCompare(b.subject.name);
+      });
+    }
+    return sorted;
+  }, [statsList, searchQuery, sortMode]);
+
+  const shouldGroup = filteredStats.length >= 6;
+  const belowTargetStats = useMemo(
+    () => (shouldGroup ? filteredStats.filter((s) => s.totalHeld > 0 && s.isBelow) : []),
+    [filteredStats, shouldGroup]
+  );
+  const onTrackStats = useMemo(
+    () => (shouldGroup ? filteredStats.filter((s) => s.totalHeld === 0 || !s.isBelow) : []),
+    [filteredStats, shouldGroup]
+  );
+  const showSections = shouldGroup && belowTargetStats.length > 0 && onTrackStats.length > 0;
 
   // Position FAB safely above the 70px FloatingBottomNav
   const fabBottom = Math.max(insets.bottom, 16) + 70 + 16;
@@ -49,6 +77,19 @@ export default function SubjectsScreen() {
       useNativeDriver: true,
     }).start();
   };
+
+  const renderSubjectCard = (item: (typeof filteredStats)[number]) => (
+    <SubjectCard
+      key={item.subject.id}
+      stats={item}
+      onPress={() =>
+        router.push({
+          pathname: '/modals/subject-editor',
+          params: { subjectId: item.subject.id },
+        })
+      }
+    />
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -100,6 +141,42 @@ export default function SubjectsScreen() {
         )}
       </View>
 
+      {/* Compact Count & Sort Row */}
+      {filteredStats.length >= 2 && (
+        <View className="flex-row items-center justify-between px-5 mt-1 mb-1">
+          <Text
+            style={[styles.sfText, { color: colors.textMuted }]}
+            className="text-[12px] font-semibold"
+          >
+            {filteredStats.length} subjects
+          </Text>
+          <TouchableOpacity
+            activeOpacity={0.78}
+            accessibilityRole="button"
+            accessibilityLabel={`Sort subjects. Currently ${sortMode === 'lowest' ? 'Lowest percentage' : 'A to Z'}. Tap to switch.`}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            onPress={() => {
+              Haptics.selectionAsync();
+              setSortMode((prev) => (prev === 'lowest' ? 'az' : 'lowest'));
+            }}
+            style={{
+              backgroundColor: colors.actionBg,
+              borderRadius: 999,
+              borderCurve: 'continuous',
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+            }}
+          >
+            <Text
+              style={[styles.sfText, { color: colors.textSecondary }]}
+              className="text-[11.5px] font-semibold"
+            >
+              {sortMode === 'lowest' ? 'Sort: Lowest %' : 'Sort: A–Z'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* Subjects Cards List */}
       <ScrollView
         className="flex-1"
@@ -147,19 +224,48 @@ export default function SubjectsScreen() {
                 : "Tap '+ Add subject' below to register your first course."}
             </Text>
           </View>
+        ) : showSections ? (
+          <>
+            <View className="flex-row items-center px-5 mt-2 mb-1">
+              <View
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: 3,
+                  backgroundColor: colors.statusDanger,
+                  marginRight: 7,
+                }}
+              />
+              <Text
+                style={[styles.sfText, { color: colors.statusDanger, letterSpacing: 0.6 }]}
+                className="text-[11px] font-bold uppercase"
+              >
+                Below Target · {belowTargetStats.length}
+              </Text>
+            </View>
+            {belowTargetStats.map(renderSubjectCard)}
+
+            <View className="flex-row items-center px-5 mt-4 mb-1">
+              <View
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: 3,
+                  backgroundColor: colors.statusSafe,
+                  marginRight: 7,
+                }}
+              />
+              <Text
+                style={[styles.sfText, { color: colors.statusSafe, letterSpacing: 0.6 }]}
+                className="text-[11px] font-bold uppercase"
+              >
+                On Track · {onTrackStats.length}
+              </Text>
+            </View>
+            {onTrackStats.map(renderSubjectCard)}
+          </>
         ) : (
-          filteredStats.map((item) => (
-            <SubjectCard
-              key={item.subject.id}
-              stats={item}
-              onPress={() =>
-                router.push({
-                  pathname: '/modals/subject-editor',
-                  params: { subjectId: item.subject.id },
-                })
-              }
-            />
-          ))
+          filteredStats.map(renderSubjectCard)
         )}
       </ScrollView>
 
@@ -230,6 +336,6 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   sfText: {
-    fontFamily: Platform.OS === 'ios' ? 'System' : undefined,
+    fontFamily: fontFamilyNames.semiBold,
   },
 });

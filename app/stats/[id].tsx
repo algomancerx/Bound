@@ -240,7 +240,7 @@ export default function SubjectDetailStatsScreen() {
     if (targetFrac >= 1) {
       mustAttend = 999;
       marginText = 'Cannot reach 100%';
-      adviceCopy = 'Missed sessions make 100% attendance mathematically impossible.';
+      adviceCopy = "100% isn't reachable this term. Lower your target to track recovery.";
     } else {
       const needed = (targetFrac * simTotalHeld - simAttended) / (1 - targetFrac);
       mustAttend = Math.max(1, Math.ceil(needed));
@@ -252,10 +252,10 @@ export default function SubjectDetailStatsScreen() {
   const statusColor = simTotalHeld === 0
     ? colors.textMuted
     : isSafe
-    ? isDark ? '#3DDC84' : '#15803D'
+    ? colors.statusSafe
     : isClose
-    ? isDark ? '#FFB020' : '#D97706'
-    : isDark ? '#FF6B72' : '#DC2626';
+    ? colors.statusWarning
+    : colors.statusDanger;
 
   // Fast date formatting without Hermes Intl overhead: "Nov 3  Tue · 11:00 AM"
   const formatSessionLabel = (dateStr: string, time?: string) => {
@@ -348,11 +348,11 @@ export default function SubjectDetailStatsScreen() {
             }}
             className="flex-row items-center px-2.5 py-1"
           >
-            <RefreshIcon size={12} color={isDark ? '#FFB020' : '#D97706'} />
+            <RefreshIcon size={12} color={colors.statusWarning} />
             <Text
               style={[
                 styles.sfText,
-                { color: isDark ? '#FFB020' : '#D97706' },
+                { color: colors.statusWarning },
               ]}
               className="text-xs font-semibold ml-1.5"
             >
@@ -693,7 +693,7 @@ export default function SubjectDetailStatsScreen() {
                   <Text
                     style={[
                       styles.sfText,
-                      { color: isDark ? '#FFB020' : '#D97706' },
+                      { color: colors.statusWarning },
                     ]}
                     className="text-[11px] font-semibold"
                   >

@@ -5,10 +5,17 @@ import {
   TouchableOpacity,
   Platform,
   StyleSheet,
-  LayoutAnimation,
-  UIManager,
-  Animated,
 } from 'react-native';
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { Haptics } from '../utils/haptics';
 import { Session, Subject, AttendanceStatus } from '../types';
 import { useTheme } from '../utils/theme';
@@ -22,12 +29,7 @@ import {
 } from './icons';
 import { SubjectDuotoneIcon } from './icons/SubjectDuotoneIcon';
 
-if (
-  Platform.OS === 'android' &&
-  UIManager.setLayoutAnimationEnabledExperimental
-) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
+const EMIL_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 interface ActionPressButtonProps {
   onPress: () => void;
@@ -46,28 +48,26 @@ const ActionPressButton: React.FC<ActionPressButtonProps> = ({
   marginClass = '',
   icon,
 }) => {
-  const scale = useRef(new Animated.Value(1)).current;
+  const shouldReduceMotion = useReducedMotion() ?? false;
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
+  }));
 
   const onPressIn = () => {
-    Animated.timing(scale, {
-      toValue: 0.95,
-      duration: 100,
-      useNativeDriver: true,
-    }).start();
+    if (shouldReduceMotion) return;
+    scale.set(withTiming(0.95, { duration: 110, easing: EMIL_EASE_OUT }));
   };
 
   const onPressOut = () => {
-    Animated.spring(scale, {
-      toValue: 1,
-      damping: 14,
-      stiffness: 240,
-      useNativeDriver: true,
-    }).start();
+    if (shouldReduceMotion) return;
+    scale.set(withTiming(1, { duration: 140, easing: EMIL_EASE_OUT }));
   };
 
   return (
     <Animated.View
-      style={{ flex: 1, transform: [{ scale }] }}
+      style={[{ flex: 1 }, animatedStyle]}
       className={marginClass}
     >
       <TouchableOpacity
@@ -121,6 +121,7 @@ export const ClassCard: React.FC<ClassCardProps> = ({
   onMark,
 }) => {
   const { colors, isDark } = useTheme();
+  const shouldReduceMotion = useReducedMotion() ?? false;
   const [isExpanded, setIsExpanded] = useState(session.status === null);
   const lastMarkTime = useRef<{ id: string; time: number }>({ id: '', time: 0 });
   const foldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -162,20 +163,6 @@ export const ClassCard: React.FC<ClassCardProps> = ({
 
     // Auto-fold the card with a slight confirmation pause so user sees their tap register
     foldTimeoutRef.current = setTimeout(() => {
-      LayoutAnimation.configureNext({
-        duration: 220,
-        create: {
-          type: LayoutAnimation.Types.easeInEaseOut,
-          property: LayoutAnimation.Properties.opacity,
-        },
-        update: {
-          type: LayoutAnimation.Types.easeInEaseOut,
-        },
-        delete: {
-          type: LayoutAnimation.Types.easeInEaseOut,
-          property: LayoutAnimation.Properties.opacity,
-        },
-      });
       setIsExpanded(false);
       foldTimeoutRef.current = null;
     }, 180);
@@ -265,23 +252,20 @@ export const ClassCard: React.FC<ClassCardProps> = ({
     );
   };
 
-  const headerScale = useRef(new Animated.Value(1)).current;
+  const headerScale = useSharedValue(1);
+
+  const headerAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: headerScale.get() }],
+  }));
 
   const onHeaderPressIn = () => {
-    Animated.timing(headerScale, {
-      toValue: 0.985,
-      duration: 100,
-      useNativeDriver: true,
-    }).start();
+    if (shouldReduceMotion) return;
+    headerScale.set(withTiming(0.985, { duration: 110, easing: EMIL_EASE_OUT }));
   };
 
   const onHeaderPressOut = () => {
-    Animated.spring(headerScale, {
-      toValue: 1,
-      damping: 14,
-      stiffness: 240,
-      useNativeDriver: true,
-    }).start();
+    if (shouldReduceMotion) return;
+    headerScale.set(withTiming(1, { duration: 140, easing: EMIL_EASE_OUT }));
   };
 
   const toggleExpand = () => {
@@ -290,25 +274,16 @@ export const ClassCard: React.FC<ClassCardProps> = ({
       foldTimeoutRef.current = null;
     }
     Haptics.selectionAsync();
-    LayoutAnimation.configureNext({
-      duration: 200,
-      create: {
-        type: LayoutAnimation.Types.easeOut,
-        property: LayoutAnimation.Properties.opacity,
-      },
-      update: {
-        type: LayoutAnimation.Types.easeOut,
-      },
-      delete: {
-        type: LayoutAnimation.Types.easeOut,
-        property: LayoutAnimation.Properties.opacity,
-      },
-    });
     setIsExpanded(!isExpanded);
   };
 
   return (
     <Animated.View
+      layout={
+        shouldReduceMotion
+          ? undefined
+          : LinearTransition.duration(200).easing(EMIL_EASE_OUT)
+      }
       style={[
         styles.cardContainer,
         {
@@ -316,8 +291,8 @@ export const ClassCard: React.FC<ClassCardProps> = ({
           borderCurve: 'continuous',
           backgroundColor: colors.card,
           shadowColor: colors.cardShadow,
-          transform: [{ scale: headerScale }],
         },
+        headerAnimatedStyle,
       ]}
       className="mx-4 my-1.5 p-4"
     >
@@ -422,7 +397,13 @@ export const ClassCard: React.FC<ClassCardProps> = ({
 
       {/* Expanded Actions Row */}
       {isExpanded && (
-        <View
+        <Animated.View
+          entering={
+            shouldReduceMotion
+              ? undefined
+              : FadeIn.duration(180).easing(EMIL_EASE_OUT)
+          }
+          exiting={shouldReduceMotion ? undefined : FadeOut.duration(120)}
           style={{ borderTopColor: colors.divider }}
           className="flex-row items-center justify-between mt-4 pt-3 border-t space-x-2"
         >
@@ -512,7 +493,7 @@ export const ClassCard: React.FC<ClassCardProps> = ({
                   : colors.textSecondary,
             }}
           />
-        </View>
+        </Animated.View>
       )}
     </Animated.View>
   );
