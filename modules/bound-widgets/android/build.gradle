@@ -22,7 +22,7 @@ def getExtOrDefault(name, defaultValue) {
 
 android {
   namespace "com.bound.attendance.widget"
-  compileSdkVersion getExtOrDefault('compileSdkVersion', 36)
+  compileSdkVersion getExtOrDefault('compileSdkVersion', 37)
 
   defaultConfig {
     minSdkVersion getExtOrDefault('minSdkVersion', 24)
