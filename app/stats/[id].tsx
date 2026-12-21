@@ -32,6 +32,7 @@ import {
   MinusIcon,
   CalendarPlusIcon,
   ArrowRightIcon,
+  EditIcon,
 } from '../../src/components/icons';
 import { AttendanceStatus } from '../../src/types';
 import { fontFamilyNames } from '../../src/utils/typography';
@@ -64,6 +65,16 @@ export default function SubjectDetailStatsScreen() {
   const settings = useAttendanceStore((state) => state.settings);
 
   const [activeSubjectId, setActiveSubjectId] = useState<string>(id || subjects[0]?.id || '');
+
+  useEffect(() => {
+    if (id && id !== activeSubjectId) {
+      setActiveSubjectId(id);
+      setSimAttendDelta(0);
+      setSimSkipDelta(0);
+      setIsLecturesExpanded(false);
+      hasAutoExpandedRef.current = false;
+    }
+  }, [id]);
 
   // What-if simulator deltas
   const [simAttendDelta, setSimAttendDelta] = useState<number>(0);
@@ -208,12 +219,14 @@ export default function SubjectDetailStatsScreen() {
   const simTotalHeld = actualHeld + simAttendDelta + simSkipDelta;
 
   const percentage = simTotalHeld > 0 ? (simAttended / simTotalHeld) * 100 : 0;
+  const roundedPct = simTotalHeld > 0 ? Math.round(percentage * 10) / 10 : 0;
   const isSimulationActive = simAttendDelta > 0 || simSkipDelta > 0;
 
-  // Buffer and Recovery Math
+  // Buffer and Recovery Math (matches computeSubjectStats in src/domain/attendance.ts)
   const targetFrac = targetPercentage / 100;
-  const isSafe = percentage >= targetPercentage;
-  const isClose = isSafe && percentage - targetPercentage < 3;
+  const isBelow = simTotalHeld > 0 && roundedPct < targetPercentage;
+  const isClose = simTotalHeld > 0 && roundedPct >= targetPercentage && roundedPct < targetPercentage + 3;
+  const isSafe = simTotalHeld > 0 && roundedPct >= targetPercentage + 3;
 
   let safeSkips = 0;
   let mustAttend = 0;
@@ -223,14 +236,13 @@ export default function SubjectDetailStatsScreen() {
   if (simTotalHeld === 0) {
     marginText = 'No classes held';
     adviceCopy = 'Start logging attendance once semester sessions begin.';
-  } else if (isSafe) {
+  } else if (!isBelow) {
     if (targetFrac >= 1) {
       safeSkips = 0;
     } else if (targetFrac <= 0) {
       safeSkips = 999;
     } else {
-      const allowedMiss = (simAttended - targetFrac * simTotalHeld) / targetFrac;
-      safeSkips = Math.max(0, Math.floor(allowedMiss));
+      safeSkips = Math.max(0, Math.floor(simAttended / targetFrac) - simTotalHeld);
     }
     marginText = `+${safeSkips} skips margin`;
     adviceCopy = safeSkips === 0
@@ -251,11 +263,11 @@ export default function SubjectDetailStatsScreen() {
 
   const statusColor = simTotalHeld === 0
     ? colors.textMuted
-    : isSafe
-    ? colors.statusSafe
+    : isBelow
+    ? colors.statusDanger
     : isClose
     ? colors.statusWarning
-    : colors.statusDanger;
+    : colors.statusSafe;
 
   // Fast date formatting without Hermes Intl overhead: "Nov 3  Tue · 11:00 AM"
   const formatSessionLabel = (dateStr: string, time?: string) => {
@@ -330,36 +342,69 @@ export default function SubjectDetailStatsScreen() {
           </Text>
         </TouchableOpacity>
 
-        {isSimulationActive && (
+        <View className="flex-row items-center gap-2">
+          {isSimulationActive && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Reset What-If simulation"
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setSimAttendDelta(0);
+                setSimSkipDelta(0);
+                toast.info('Simulation reset');
+              }}
+              style={{
+                backgroundColor: isDark ? 'rgba(255, 176, 32, 0.16)' : 'rgba(217, 119, 6, 0.12)',
+                borderRadius: 999,
+              }}
+              className="flex-row items-center px-2.5 py-1.5"
+            >
+              <RefreshIcon size={12} color={colors.statusWarning} />
+              <Text
+                style={[
+                  styles.sfText,
+                  { color: colors.statusWarning },
+                ]}
+                className="text-xs font-semibold ml-1.5"
+              >
+                Reset
+              </Text>
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity
-            activeOpacity={0.7}
+            activeOpacity={0.75}
             accessibilityRole="button"
-            accessibilityLabel="Reset What-If simulation"
+            accessibilityLabel={`Edit ${activeSubject.name}`}
             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             onPress={() => {
               Haptics.selectionAsync();
-              setSimAttendDelta(0);
-              setSimSkipDelta(0);
-              toast.info('Simulation reset');
+              router.push({
+                pathname: '/modals/subject-editor',
+                params: { subjectId: activeSubject.id },
+              });
             }}
             style={{
-              backgroundColor: isDark ? 'rgba(255, 176, 32, 0.16)' : 'rgba(217, 119, 6, 0.12)',
+              backgroundColor: colors.actionBg,
               borderRadius: 999,
+              borderCurve: 'continuous',
             }}
-            className="flex-row items-center px-2.5 py-1"
+            className="flex-row items-center px-3 py-1.5"
           >
-            <RefreshIcon size={12} color={colors.statusWarning} />
+            <EditIcon size={13} color={colors.textSecondary} strokeWidth={2.2} />
             <Text
               style={[
                 styles.sfText,
-                { color: colors.statusWarning },
+                { color: colors.textSecondary },
               ]}
               className="text-xs font-semibold ml-1.5"
             >
-              Reset What-If
+              Edit
             </Text>
           </TouchableOpacity>
-        )}
+        </View>
       </View>
 
       {/* Horizontal Subject Switcher Carousel */}
@@ -766,7 +811,7 @@ export default function SubjectDetailStatsScreen() {
             activeOpacity={0.75}
             onPress={() => {
               Haptics.selectionAsync();
-              router.push(`/planner?mode=${isSafe ? 'skip' : 'attend'}&subjectId=${activeSubject.id}`);
+              router.push(`/planner?mode=${!isBelow ? 'skip' : 'attend'}&subjectId=${activeSubject.id}`);
             }}
             accessibilityRole="button"
             accessibilityLabel={`Plan ${activeSubject.name} leave by date`}
