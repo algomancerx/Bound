@@ -66,6 +66,9 @@ export const NOTIFICATION_CHANNELS = {
   CONFIRMATION: 'attendance-confirmation',
 } as const;
 
+export const TRIAL_REMINDER_NOTIFICATION_ID = 'bound-pro-trial-reminder';
+export const TRIAL_REMINDER_TYPE = 'PRO_TRIAL_REMINDER';
+
 export const NOTIFICATION_CATEGORIES = {
   CLASS_REMINDER: 'CLASS_REMINDER',
 } as const;
@@ -204,6 +207,102 @@ export async function requestNotificationPermissions(): Promise<boolean> {
 }
 
 /**
+ * Cancels scheduled attendance notifications while preserving any user-opted
+ * Bound Pro trial renewal reminder so daily class logs don't wipe it out.
+ */
+async function cancelAttendanceNotifications(): Promise<void> {
+  try {
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    for (const notif of scheduled) {
+      const data = notif.content?.data as { type?: string } | undefined;
+      if (
+        notif.identifier === TRIAL_REMINDER_NOTIFICATION_ID ||
+        data?.type === TRIAL_REMINDER_TYPE
+      ) {
+        continue;
+      }
+      await Notifications.cancelScheduledNotificationAsync(notif.identifier).catch(() => {});
+    }
+  } catch {
+    // Fallback ignored — avoid deleting trial reminder on transient errors
+  }
+}
+
+/**
+ * Schedules a local notification reminding the user before their Bound Pro
+ * free trial converts to a paid plan. Returns true if scheduled successfully.
+ */
+export async function scheduleTrialRenewalReminder(
+  reminderDate: Date,
+  chargeDateShort: string,
+  planPrice: string = '₹149/yr'
+): Promise<boolean> {
+  try {
+    const granted = await requestNotificationPermissions();
+    if (!granted) return false;
+
+    await setupNotificationCategoriesAndChannels();
+    await cancelTrialRenewalReminder();
+
+    const triggerDate =
+      reminderDate.getTime() > Date.now() + 60_000
+        ? reminderDate
+        : new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+
+    await Notifications.scheduleNotificationAsync({
+      identifier: TRIAL_REMINDER_NOTIFICATION_ID,
+      content: {
+        title: 'Bound Pro trial ends in 2 days',
+        body: `Your plan renews on ${chargeDateShort} at ${planPrice}. Cancel anytime in Google Play.`,
+        sound: true,
+        color: '#0A8535',
+        data: {
+          type: TRIAL_REMINDER_TYPE,
+        },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: triggerDate,
+        channelId: NOTIFICATION_CHANNELS.DAILY_CHECK,
+      },
+    });
+    return true;
+  } catch (error) {
+    console.warn('Failed to schedule trial renewal reminder:', error);
+    return false;
+  }
+}
+
+/**
+ * Cancels the Bound Pro trial renewal reminder if one is scheduled.
+ */
+export async function cancelTrialRenewalReminder(): Promise<void> {
+  try {
+    await Notifications.cancelScheduledNotificationAsync(TRIAL_REMINDER_NOTIFICATION_ID);
+  } catch {
+    // Ignore if not currently scheduled
+  }
+}
+
+/**
+ * Checks whether a Bound Pro trial renewal reminder is currently scheduled.
+ */
+export async function isTrialRenewalReminderScheduled(): Promise<boolean> {
+  try {
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    return scheduled.some((notif) => {
+      const data = notif.content?.data as { type?: string } | undefined;
+      return (
+        notif.identifier === TRIAL_REMINDER_NOTIFICATION_ID ||
+        data?.type === TRIAL_REMINDER_TYPE
+      );
+    });
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Reschedules all local notifications according to user settings, active schedule slots,
  * and current attendance stats (generating smart contextual copy and conditionally scheduling
  * evening catch-up reminders only when classes are left unmarked).
@@ -217,14 +316,14 @@ export async function syncScheduledNotifications(
 ): Promise<void> {
   try {
     // If user has not finished onboarding yet or all reminder toggles are disabled,
-    // cancel any existing scheduled notifications and exit without requesting permissions.
+    // cancel any existing attendance notifications and exit without requesting permissions.
     const anyReminderEnabled =
       Boolean(settings.dailyReminderEnabled) ||
       Boolean(settings.perClassReminderEnabled) ||
       Boolean(settings.sundayDigestEnabled);
 
     if (!settings.hasOnboarded || !anyReminderEnabled) {
-      await Notifications.cancelAllScheduledNotificationsAsync();
+      await cancelAttendanceNotifications();
       return;
     }
 
@@ -235,8 +334,8 @@ export async function syncScheduledNotifications(
     // 0. Ensure channels and categories are initialized
     await setupNotificationCategoriesAndChannels();
 
-    // 1. Cancel all previously scheduled notifications
-    await Notifications.cancelAllScheduledNotificationsAsync();
+    // 1. Cancel previously scheduled attendance notifications (preserve trial reminder)
+    await cancelAttendanceNotifications();
 
     const activeSubjects = subjects.filter((s) => !s.archivedAt);
     const activeSubjectsMap = new Map(activeSubjects.map((s) => [s.id, s]));
@@ -761,4 +860,3 @@ export async function schedulePlannerRecoveryReminders(
 
   return { scheduledCount, permissionDenied: false };
 }
-

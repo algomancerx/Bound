@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terms of Service — Bound</title>
+  <meta name="description" content="Terms of Service for Bound (com.bound.attendance)." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #fafafa;
+      --fg: #0a0a0a;
+      --fg-70: rgba(10, 10, 10, 0.70);
+      --fg-58: rgba(10, 10, 10, 0.58);
+      --fg-50: rgba(10, 10, 10, 0.50);
+      --fg-40: rgba(10, 10, 10, 0.40);
+      --muted: #f2f2f2;
+      --border: rgba(10, 10, 10, 0.09);
+      --ease: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0a0a0a;
+        --fg: #ededed;
+        --fg-70: rgba(237, 237, 237, 0.70);
+        --fg-58: rgba(237, 237, 237, 0.58);
+        --fg-50: rgba(237, 237, 237, 0.50);
+        --fg-40: rgba(237, 237, 237, 0.40);
+        --muted: #171717;
+        --border: rgba(255, 255, 255, 0.10);
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0a0a0a;
+      --fg: #ededed;
+      --fg-70: rgba(237, 237, 237, 0.70);
+      --fg-58: rgba(237, 237, 237, 0.58);
+      --fg-50: rgba(237, 237, 237, 0.50);
+      --fg-40: rgba(237, 237, 237, 0.40);
+      --muted: #171717;
+      --border: rgba(255, 255, 255, 0.10);
+    }
+
+    * { box-sizing: border-box; }
+    html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .mono { font-family: "Geist Mono", ui-monospace, monospace; }
+
+    main {
+      max-width: 32rem;
+      margin: 0 auto;
+      padding: 24px 16px 72px;
+    }
+    @media (min-width: 640px) {
+      main { padding: 24px 24px 80px; }
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+    }
+    .logo-link {
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+    }
+    .theme-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 9999px;
+      border: 0;
+      background: transparent;
+      color: var(--fg);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: background-color 160ms var(--ease);
+    }
+    .theme-btn:hover { background: var(--muted); }
+
+    .crumb-row {
+      margin-top: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--fg-50);
+    }
+    .crumb-row a {
+      color: var(--fg-50);
+      text-decoration: none;
+      transition: color 150ms var(--ease);
+    }
+    .crumb-row a:hover, .crumb-row a[aria-current="page"] { color: var(--fg); }
+    .crumb-links { display: flex; gap: 12px; }
+
+    .intro {
+      margin-top: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--fg);
+      letter-spacing: -0.01em;
+    }
+    .lead {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.6;
+      color: var(--fg-70);
+    }
+    .meta-line {
+      margin: 0;
+      font-size: 12px;
+      color: var(--fg-50);
+    }
+
+    .sections {
+      margin-top: 36px;
+      border-top: 1px solid var(--border);
+    }
+    section {
+      padding: 20px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .sec-grid {
+      display: grid;
+      grid-template-columns: 2.5rem minmax(0, 1fr);
+      gap: 10px;
+      align-items: baseline;
+    }
+    .num {
+      font-size: 12px;
+      color: var(--fg-50);
+      font-variant-numeric: tabular-nums;
+    }
+    h2 {
+      margin: 0 0 8px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--fg);
+    }
+    p {
+      margin: 0 0 10px;
+      font-size: 14px;
+      line-height: 1.62;
+      color: var(--fg-70);
+    }
+    p:last-child { margin-bottom: 0; }
+
+    a.inline-link {
+      color: var(--fg);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: var(--fg-40);
+      transition: text-decoration-color 160ms var(--ease);
+    }
+    a.inline-link:hover { text-decoration-color: var(--fg); }
+
+    .bottom-nav {
+      margin-top: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+    }
+    .bottom-nav a {
+      color: var(--fg-58);
+      text-decoration: none;
+      transition: color 150ms var(--ease);
+    }
+    .bottom-nav a:hover { color: var(--fg); }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <a class="logo-link" href="./index.html" aria-label="Bound home">
+        <svg width="32" height="32" viewBox="0 0 512 512" fill="none" aria-hidden="true">
+          <defs>
+            <clipPath id="bound-ribbon-clip">
+              <circle cx="256" cy="256" r="218" />
+            </clipPath>
+          </defs>
+          <circle cx="256" cy="256" r="230" fill="#22242C" stroke="rgba(255,255,255,0.28)" stroke-width="14" />
+          <g clip-path="url(#bound-ribbon-clip)">
+            <path d="M -25 271 C 106 271, 162 206, 256 206 C 350 206, 406 142, 537 142" fill="none" stroke="#1E9BFF" stroke-width="34" stroke-linecap="round" />
+            <path d="M -25 321 C 106 321, 162 256, 256 256 C 350 256, 406 191, 537 191" fill="none" stroke="#3DDC84" stroke-width="34" stroke-linecap="round" />
+            <path d="M -25 370 C 106 370, 162 306, 256 306 C 350 306, 406 241, 537 241" fill="none" stroke="#FFB020" stroke-width="34" stroke-linecap="round" />
+          </g>
+        </svg>
+      </a>
+      <button class="theme-btn" id="themeToggle" type="button" aria-label="Toggle theme"></button>
+    </header>
+
+    <div class="crumb-row">
+      <a href="./index.html">&larr; bound</a>
+      <div class="crumb-links">
+        <a href="./privacy.html">privacy</a>
+        <a href="./terms.html" aria-current="page">terms</a>
+      </div>
+    </div>
+
+    <div class="intro">
+      <h1>Terms of Service</h1>
+      <p class="lead">
+        By using Bound, you agree to these terms.
+      </p>
+      <p class="meta-line mono">dec 3, 2026 &middot; com.bound.attendance &middot; algomancerx</p>
+    </div>
+
+    <div class="sections">
+      <section>
+        <div class="sec-grid">
+          <span class="num mono">01</span>
+          <div>
+            <h2>Attendance tracking scope</h2>
+            <p>
+              Bound calculates percentages, skip buffers, and recovery estimates from the schedules, logs, and holidays you enter. Official attendance records and exam eligibility depend on your school or university, so verify final standing with your institution before skipping classes.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="sec-grid">
+          <span class="num mono">02</span>
+          <div>
+            <h2>Bound Pro subscriptions</h2>
+            <p>
+              Bound Pro is offered through Semester (6-month) and Yearly (12-month) auto-renewing plans on Google Play. Eligible new subscribers on the Yearly plan receive a 7-day free trial and are charged at the end of the trial unless cancelled beforehand. The Semester plan bills to your Google Play account at purchase. Plans renew automatically unless cancelled before the current period ends.
+            </p>
+            <p>
+              Manage or cancel anytime under Google Play &rarr; Subscriptions. Refunds follow Google Play's refund policy.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="sec-grid">
+          <span class="num mono">03</span>
+          <div>
+            <h2>Local backups</h2>
+            <p>
+              Your records live locally on your device. Uninstalling Bound, clearing app storage, or losing your phone removes local data, so export a JSON backup from Settings if you want an extra copy.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="sec-grid">
+          <span class="num mono">04</span>
+          <div>
+            <h2>Ownership</h2>
+            <p>
+              Bound and its code, design, and brand assets belong to algomancerx. You receive a personal license to run the app for your own academic tracking.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="sec-grid">
+          <span class="num mono">05</span>
+          <div>
+            <h2>Warranty &amp; liability</h2>
+            <p>
+              Bound is provided as-is without warranties of uninterrupted reminders or error-free calculations. To the extent permitted by law, algomancerx is not liable for academic penalties, missed classes, or data loss from using the app.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="sec-grid">
+          <span class="num mono">06</span>
+          <div>
+            <h2>Updates &amp; contact</h2>
+            <p>
+              Updated terms will be posted at this URL with a revised effective date. Questions: <a class="inline-link" href="mailto:algomancerx@gmail.com">algomancerx@gmail.com</a> or <a class="inline-link" href="https://x.com/algomancerx" target="_blank" rel="noopener noreferrer">@algomancerx</a>.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="bottom-nav">
+      <a href="./privacy.html">&larr; privacy policy</a>
+      <a href="./index.html">home &rarr;</a>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('themeToggle');
+      var root = document.documentElement;
+      var sunSvg = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" d="M 9 6.9 C 9.6 6.9 10.16 7.15 10.55 7.55 C 10.9 7.95 11.1 8.45 11.1 9 C 11.1 10.16 10.16 11.1 9 11.1 C 7.84 11.1 6.9 10.16 6.9 9 C 6.9 7.84 7.84 6.9 9 6.9 Z"/><path stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M9 2.9V4.45M9 13.55V15.1M2.9 9H4.45M13.55 9H15.1M4.7 4.7L5.8 5.8M12.2 12.2L13.3 13.3M13.3 4.7L12.2 5.8M5.8 12.2L4.7 13.3"/></svg>';
+      var moonSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
+      function isDarkMode() {
+        return root.getAttribute('data-theme') === 'dark' ||
+          (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      }
+      function syncIcon() { btn.innerHTML = isDarkMode() ? sunSvg : moonSvg; }
+      var saved = localStorage.getItem('bound_legal_theme');
+      if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
+      syncIcon();
+
+      btn.addEventListener('click', function () {
+        var next = isDarkMode() ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        localStorage.setItem('bound_legal_theme', next);
+        syncIcon();
+      });
+    })();
+  </script>
+</body>
+</html>
