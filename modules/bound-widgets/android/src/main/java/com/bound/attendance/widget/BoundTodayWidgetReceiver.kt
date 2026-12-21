@@ -46,14 +46,14 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
         const val EXTRA_TARGET_STATUS = "target_status"
         const val EXTRA_SUBJECT_ID = "subject_id"
 
-        fun updateAllWidgets(context: Context) {
+        fun updateAllWidgets(context: Context, snapshotOverride: WidgetSnapshot? = null) {
             try {
                 val appWidgetManager = AppWidgetManager.getInstance(context)
                 val component = ComponentName(context, BoundTodayWidgetReceiver::class.java)
                 val appWidgetIds = appWidgetManager.getAppWidgetIds(component)
                 if (appWidgetIds.isEmpty()) return
                 for (appWidgetId in appWidgetIds) {
-                    updateSingleWidget(context, appWidgetManager, appWidgetId)
+                    updateSingleWidget(context, appWidgetManager, appWidgetId, snapshotOverride)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to update all Today widgets", e)
@@ -82,10 +82,11 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
         private fun updateSingleWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
-            appWidgetId: Int
+            appWidgetId: Int,
+            snapshotOverride: WidgetSnapshot? = null
         ) {
             try {
-                val views = buildRemoteViews(context, appWidgetId)
+                val views = buildRemoteViews(context, appWidgetId, snapshotOverride)
                 appWidgetManager.updateAppWidget(appWidgetId, views)
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                     @Suppress("DEPRECATION")
@@ -106,9 +107,13 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
             }
         }
 
-        private fun buildRemoteViews(context: Context, appWidgetId: Int): RemoteViews {
+        private fun buildRemoteViews(
+            context: Context,
+            appWidgetId: Int,
+            snapshotOverride: WidgetSnapshot? = null
+        ): RemoteViews {
             return try {
-                buildRemoteViewsInternal(context, appWidgetId)
+                buildRemoteViewsInternal(context, appWidgetId, snapshotOverride)
             } catch (e: Exception) {
                 val detail = "${e.javaClass.simpleName}: ${e.message ?: "Unknown error"}"
                 Log.e(TAG, "buildRemoteViews failed for id=$appWidgetId: $detail", e)
@@ -117,8 +122,12 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
             }
         }
 
-        private fun buildRemoteViewsInternal(context: Context, appWidgetId: Int): RemoteViews {
-            val snapshot = WidgetStorage.getSnapshot(context)
+        private fun buildRemoteViewsInternal(
+            context: Context,
+            appWidgetId: Int,
+            snapshotOverride: WidgetSnapshot? = null
+        ): RemoteViews {
+            val snapshot = snapshotOverride ?: WidgetStorage.getSnapshot(context)
             val isStale = snapshot != null && WidgetStorage.isSnapshotStale(snapshot)
             val isPro = WidgetStorage.isPro(context)
             val views = RemoteViews(context.packageName, R.layout.bound_today_widget)
@@ -153,6 +162,7 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
 
             if (showAllPresent) {
                 val batchIntent = Intent(context, BoundTodayWidgetActionReceiver::class.java).apply {
+                    setPackage(context.packageName)
                     action = ACTION_BATCH_MARK
                     addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 }
@@ -236,6 +246,7 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
                 }
 
                 val templateIntent = Intent(context, BoundTodayWidgetActionReceiver::class.java).apply {
+                    setPackage(context.packageName)
                     addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 }
                 val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

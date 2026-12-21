@@ -2,13 +2,48 @@ package com.bound.attendance.widget
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.util.Log
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
 private const val TAG = "BoundWidget"
+private val iconBitmapCache = ConcurrentHashMap<String, Bitmap>()
+
+internal fun renderTintedDrawableBitmap(
+    context: Context,
+    resId: Int,
+    sizeDp: Int,
+    tintColor: Int?
+): Bitmap? {
+    val density = context.resources.displayMetrics.density
+    val sizePx = (sizeDp * density).roundToInt().coerceAtLeast(16)
+    val key = "$resId:$sizePx:${tintColor ?: "none"}"
+    iconBitmapCache[key]?.let { if (!it.isRecycled) return it }
+
+    return try {
+        val raw = ContextCompat.getDrawable(context, resId)?.mutate() ?: return null
+        val drawable = DrawableCompat.wrap(raw)
+        if (tintColor != null) {
+            DrawableCompat.setTint(drawable, tintColor)
+        }
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, sizePx, sizePx)
+        drawable.draw(canvas)
+        iconBitmapCache[key] = bitmap
+        bitmap
+    } catch (e: Exception) {
+        Log.e(TAG, "Failed to render drawable resId=$resId to bitmap", e)
+        null
+    }
+}
 
 internal fun stableSessionItemId(session: WidgetSessionItem): Long {
     return ((session.sessionId.hashCode().toLong() shl 32) or
@@ -81,11 +116,21 @@ internal fun buildTodaySessionItemViews(
         }
         val statusColorInt = resolveTierColor(context, session.statusColor)
 
-        views.setInt(R.id.widget_subject_squircle, "setColorFilter", subjectColorInt)
-        views.setImageViewResource(
-            R.id.widget_subject_icon,
-            resolveSubjectIconDrawable(session.subjectCategory)
-        )
+        val squircleBmp = renderTintedDrawableBitmap(context, R.drawable.bg_widget_squircle, 32, subjectColorInt)
+        if (squircleBmp != null) {
+            views.setImageViewBitmap(R.id.widget_subject_squircle, squircleBmp)
+        } else {
+            views.setInt(R.id.widget_subject_squircle, "setColorFilter", subjectColorInt)
+        }
+
+        val iconResId = resolveSubjectIconDrawable(session.subjectCategory)
+        val iconBmp = renderTintedDrawableBitmap(context, iconResId, 18, Color.WHITE)
+        if (iconBmp != null) {
+            views.setImageViewBitmap(R.id.widget_subject_icon, iconBmp)
+        } else {
+            views.setImageViewResource(R.id.widget_subject_icon, iconResId)
+        }
+
         views.setTextViewText(R.id.widget_subject_code, session.subjectCode)
         views.setTextViewText(R.id.widget_subject_pct, "${session.percentage}%")
         views.setTextColor(R.id.widget_subject_pct, statusColorInt)
@@ -99,21 +144,25 @@ internal fun buildTodaySessionItemViews(
             R.id.widget_btn_present_bg,
             if (isPresent) R.drawable.bg_widget_circle_present else R.drawable.bg_widget_circle_dark
         )
-        views.setInt(
-            R.id.widget_btn_present_icon,
-            "setColorFilter",
-            if (isPresent) Color.WHITE else unmarkedIconColor
-        )
+        val presentTint = if (isPresent) Color.WHITE else unmarkedIconColor
+        val presentBmp = renderTintedDrawableBitmap(context, R.drawable.ic_widget_check, 15, presentTint)
+        if (presentBmp != null) {
+            views.setImageViewBitmap(R.id.widget_btn_present_icon, presentBmp)
+        } else {
+            views.setInt(R.id.widget_btn_present_icon, "setColorFilter", presentTint)
+        }
 
         views.setImageViewResource(
             R.id.widget_btn_absent_bg,
             if (isAbsent) R.drawable.bg_widget_circle_absent else R.drawable.bg_widget_circle_dark
         )
-        views.setInt(
-            R.id.widget_btn_absent_icon,
-            "setColorFilter",
-            if (isAbsent) Color.WHITE else unmarkedIconColor
-        )
+        val absentTint = if (isAbsent) Color.WHITE else unmarkedIconColor
+        val absentBmp = renderTintedDrawableBitmap(context, R.drawable.ic_widget_close, 14, absentTint)
+        if (absentBmp != null) {
+            views.setImageViewBitmap(R.id.widget_btn_absent_icon, absentBmp)
+        } else {
+            views.setInt(R.id.widget_btn_absent_icon, "setColorFilter", absentTint)
+        }
 
         // Fill-in intents for ListView template
         val openStatsFill = Intent().apply {

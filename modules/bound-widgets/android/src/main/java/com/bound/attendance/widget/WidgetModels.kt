@@ -522,7 +522,7 @@ object WidgetStorage {
                 put("markedAt", w.markedAt ?: JSONObject.NULL)
             })
         }
-        prefs.edit().putString(KEY_PENDING_ACTIONS, outArr.toString()).commit()
+        prefs.edit().putString(KEY_PENDING_ACTIONS, outArr.toString()).apply()
     }
 
     fun consumePendingActionsJson(context: Context): String {
@@ -607,6 +607,14 @@ object WidgetStorage {
         sessionId: String,
         targetStatus: String
     ): PendingSessionWrite? {
+        return updateSessionStatusWithSnapshot(context, sessionId, targetStatus)?.second
+    }
+
+    fun updateSessionStatusWithSnapshot(
+        context: Context,
+        sessionId: String,
+        targetStatus: String
+    ): Pair<WidgetSnapshot, PendingSessionWrite>? {
         val snapshot = getSnapshot(context) ?: return null
         val session = snapshot.sessions.find { it.sessionId == sessionId } ?: return null
 
@@ -632,18 +640,24 @@ object WidgetStorage {
         )
 
         val write = PendingSessionWrite(sessionId, finalStatus, markedAtVal)
-        // Commit synchronously so immediate widget redraw sees the new snapshot
-        getPrefs(context).edit().putString(KEY_SNAPSHOT, serializeSnapshot(nextSnapshot)).commit()
+        // Use apply() so in-memory SharedPreferences updates immediately without blocking main thread on fsync
+        getPrefs(context).edit().putString(KEY_SNAPSHOT, serializeSnapshot(nextSnapshot)).apply()
         recordPendingActions(context, listOf(write))
-        return write
+        return Pair(nextSnapshot, write)
     }
 
     fun batchMarkAllPresent(context: Context): List<PendingSessionWrite> {
-        val snapshot = getSnapshot(context) ?: return emptyList()
+        return batchMarkAllPresentWithSnapshot(context)?.second ?: emptyList()
+    }
+
+    fun batchMarkAllPresentWithSnapshot(
+        context: Context
+    ): Pair<WidgetSnapshot, List<PendingSessionWrite>>? {
+        val snapshot = getSnapshot(context) ?: return null
         val nowIso = nowUtcIso()
 
         val unmarkedSessions = snapshot.sessions.filter { it.status == null }
-        if (unmarkedSessions.isEmpty()) return emptyList()
+        if (unmarkedSessions.isEmpty()) return null
 
         // Compute per-subject present deltas
         val deltas = mutableMapOf<String, Pair<Int, Int>>()
@@ -659,8 +673,8 @@ object WidgetStorage {
         }
         val nextSnapshot = applySubjectDeltas(snapshot, deltas, updatedSessions)
 
-        getPrefs(context).edit().putString(KEY_SNAPSHOT, serializeSnapshot(nextSnapshot)).commit()
+        getPrefs(context).edit().putString(KEY_SNAPSHOT, serializeSnapshot(nextSnapshot)).apply()
         recordPendingActions(context, writes)
-        return writes
+        return Pair(nextSnapshot, writes)
     }
 }

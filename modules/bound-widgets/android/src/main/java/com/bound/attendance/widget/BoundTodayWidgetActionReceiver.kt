@@ -29,19 +29,19 @@ class BoundTodayWidgetActionReceiver : BroadcastReceiver() {
                     return
                 }
 
-                // 1. Synchronous snapshot + pending-queue update (< 2ms)
-                val pendingWrite = WidgetStorage.updateSessionStatus(context, sessionId, targetStatus)
+                // 1. Update snapshot & pending queue in-memory (no main-thread fsync or double JSON parse)
+                val result = WidgetStorage.updateSessionStatusWithSnapshot(context, sessionId, targetStatus)
+                    ?: return
+                val (nextSnapshot, pendingWrite) = result
 
-                // 2. Immediate visual redraw via native RemoteViews
-                BoundTodayWidgetReceiver.updateAllWidgets(context)
+                // 2. Immediate visual redraw using the already-computed snapshot
+                BoundTodayWidgetReceiver.updateAllWidgets(context, nextSnapshot)
 
                 // 3. Persist to SQLite (guarded by user_version) and refresh Subject widgets asynchronously
                 val pendingResult = goAsync()
                 bgExecutor.execute {
                     try {
-                        if (pendingWrite != null) {
-                            WidgetStorage.persistSessionWritesToSqlite(context, listOf(pendingWrite))
-                        }
+                        WidgetStorage.persistSessionWritesToSqlite(context, listOf(pendingWrite))
                         runBlocking {
                             try {
                                 BoundSubjectWidget().updateAll(context)
@@ -65,15 +65,14 @@ class BoundTodayWidgetActionReceiver : BroadcastReceiver() {
                     return
                 }
 
-                val writes = WidgetStorage.batchMarkAllPresent(context)
-                BoundTodayWidgetReceiver.updateAllWidgets(context)
+                val result = WidgetStorage.batchMarkAllPresentWithSnapshot(context) ?: return
+                val (nextSnapshot, writes) = result
+                BoundTodayWidgetReceiver.updateAllWidgets(context, nextSnapshot)
 
                 val pendingResult = goAsync()
                 bgExecutor.execute {
                     try {
-                        if (writes.isNotEmpty()) {
-                            WidgetStorage.persistSessionWritesToSqlite(context, writes)
-                        }
+                        WidgetStorage.persistSessionWritesToSqlite(context, writes)
                         runBlocking {
                             try {
                                 BoundSubjectWidget().updateAll(context)
