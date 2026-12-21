@@ -275,13 +275,23 @@ export const HeroAttendanceCard: React.FC<HeroAttendanceCardProps> = ({ stats })
     clampedPct < 99.5 &&
     Math.abs(clampedPct - targetPct) > 1.5;
 
-  const tierIndex = isZeroState
-    ? 0
-    : stats.statusTier === 'safe'
-    ? 1
-    : stats.statusTier === 'warning'
-    ? 2
-    : 3;
+  const hasSubjectsAtRisk = !isZeroState && stats.subjectsBelowTarget > 0;
+  const effectiveTier: 'neutral' | 'safe' | 'warning' | 'danger' = isZeroState
+    ? 'neutral'
+    : stats.statusTier === 'danger'
+    ? 'danger'
+    : stats.statusTier === 'warning' || hasSubjectsAtRisk
+    ? 'warning'
+    : 'safe';
+
+  const tierIndex =
+    effectiveTier === 'neutral'
+      ? 0
+      : effectiveTier === 'safe'
+      ? 1
+      : effectiveTier === 'warning'
+      ? 2
+      : 3;
 
   const ctaScale = useSharedValue(1);
   const upperScale = useSharedValue(1);
@@ -412,21 +422,25 @@ export const HeroAttendanceCard: React.FC<HeroAttendanceCardProps> = ({ stats })
     setUpperHeight((prev) => (Math.abs(prev - h) > 0.5 ? h : prev));
   }, []);
 
-  const statusToken = isZeroState
-    ? colors.textSecondary
-    : stats.statusTier === 'danger'
-    ? colors.statusDanger
-    : stats.statusTier === 'warning'
-    ? colors.statusWarning
-    : colors.statusSafe;
+  const statusToken =
+    effectiveTier === 'neutral'
+      ? colors.textSecondary
+      : effectiveTier === 'danger'
+      ? colors.statusDanger
+      : effectiveTier === 'warning'
+      ? colors.statusWarning
+      : colors.statusSafe;
 
-  const badgeLabel = isZeroState
-    ? 'No Data'
-    : stats.statusTier === 'danger'
-    ? 'Below Target'
-    : stats.statusTier === 'warning'
-    ? 'Thin Margin'
-    : 'Safe';
+  const badgeLabel =
+    effectiveTier === 'neutral'
+      ? 'No Data'
+      : effectiveTier === 'danger'
+      ? 'Below Target'
+      : hasSubjectsAtRisk
+      ? `${stats.subjectsBelowTarget} at Risk`
+      : effectiveTier === 'warning'
+      ? 'Thin Margin'
+      : 'Safe';
 
   const summarySubtitle = isZeroState
     ? 'No classes recorded yet'
