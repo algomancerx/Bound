@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Haptics } from '../utils/haptics';
 import { useTheme } from '../utils/theme';
 import { fontFamilyNames } from '../utils/typography';
-import { Session, Subject, Holiday } from '../types';
+import { Session, Subject, Holiday, AttendanceStatus } from '../types';
 import { CloseIcon } from './icons';
 import { getTodayDateString, formatTimeRange12h } from '../domain/attendance';
 
@@ -26,6 +26,15 @@ export interface DayLogSheetProps {
   holidays?: Holiday[];
   todayDate?: string;
   onClose: () => void;
+  onMarkSession?: (session: Session, nextStatus: AttendanceStatus) => void;
+  onBatchMarkDay?: (dateStr: string) => void;
+}
+
+function getNextStatus(current: AttendanceStatus): AttendanceStatus {
+  if (current === null) return 'present';
+  if (current === 'present') return 'absent';
+  if (current === 'absent') return 'cancelled';
+  return null;
 }
 
 function formatLongDate(dateStr: string): string {
@@ -47,6 +56,8 @@ export const DayLogSheet: React.FC<DayLogSheetProps> = ({
   holidays = [],
   todayDate = getTodayDateString(),
   onClose,
+  onMarkSession,
+  onBatchMarkDay,
 }) => {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
@@ -121,6 +132,7 @@ export const DayLogSheet: React.FC<DayLogSheetProps> = ({
   const attendedCount = sessions.filter((s) => s.status === 'present').length;
   const absentCount = sessions.filter((s) => s.status === 'absent').length;
   const cancelledCount = sessions.filter((s) => s.status === 'cancelled').length;
+  const hasUnmarked = sessions.some((s) => s.status === null);
   const heldCount = attendedCount + absentCount;
 
   let summaryBadgeText = '';
@@ -264,8 +276,8 @@ export const DayLogSheet: React.FC<DayLogSheetProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* Outcome Summary Tag */}
-          <View className="flex-row items-center mb-3">
+          {/* Outcome Summary Tag + Quick Actions */}
+          <View className="flex-row items-center justify-between mb-3">
             <View
               style={{
                 backgroundColor: summaryBadgeBg,
@@ -287,6 +299,50 @@ export const DayLogSheet: React.FC<DayLogSheetProps> = ({
                 {summaryBadgeText}
               </Text>
             </View>
+
+            {onBatchMarkDay && !holiday && hasUnmarked ? (
+              <TouchableOpacity
+                activeOpacity={0.78}
+                accessibilityRole="button"
+                accessibilityLabel="Mark all classes present"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={() => {
+                  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                  onBatchMarkDay(dateStr);
+                }}
+                style={{
+                  backgroundColor: colors.presentBadgeBg,
+                  borderRadius: 999,
+                }}
+                className="px-3 py-1"
+              >
+                <Text
+                  style={[
+                    styles.sfText,
+                    {
+                      fontFamily: fontFamilyNames.bold,
+                      color: colors.presentBadgeText,
+                    },
+                  ]}
+                  className="text-[11px] font-bold"
+                >
+                  All Present
+                </Text>
+              </TouchableOpacity>
+            ) : onMarkSession && sessions.length > 0 ? (
+              <Text
+                style={[
+                  styles.sfText,
+                  {
+                    fontFamily: fontFamilyNames.medium,
+                    color: colors.textDim,
+                  },
+                ]}
+                className="text-[11px]"
+              >
+                Tap status to edit
+              </Text>
+            ) : null}
           </View>
 
           {/* Divider */}
@@ -407,43 +463,90 @@ export const DayLogSheet: React.FC<DayLogSheetProps> = ({
                       </View>
                     </View>
 
-                    {/* Right: Read-Only Status Badge (Non-clickable Pure Log) */}
-                    <View
-                      style={{
-                        borderRadius: 10,
-                        borderCurve: 'continuous',
-                        backgroundColor:
-                          status === 'present'
-                            ? colors.presentBadgeBg
-                            : status === 'absent'
-                            ? colors.absentBadgeBg
-                            : status === 'cancelled'
-                            ? colors.cancelledBadgeBg
-                            : colors.actionBg,
-                      }}
-                      className="px-3 py-1.5 items-center justify-center min-w-[76px]"
-                    >
-                      <Text
-                        style={[
-                          styles.sfText,
-                          {
-                            fontFamily: fontFamilyNames.bold,
-                            color:
-                              status === 'present'
-                                ? colors.presentBadgeText
-                                : status === 'absent'
-                                ? colors.absentBadgeText
-                                : status === 'cancelled'
-                                ? colors.cancelledBadgeText
-                                : colors.textMuted,
-                            letterSpacing: -0.1,
-                          },
-                        ]}
-                        className="text-xs font-bold capitalize"
+                    {/* Right: Interactive Status Badge (tap to cycle status) */}
+                    {onMarkSession ? (
+                      <TouchableOpacity
+                        activeOpacity={0.72}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${subName} is ${status || 'unmarked'}. Tap to change status.`}
+                        onPress={() => {
+                          Haptics.selectionAsync();
+                          onMarkSession(ses, getNextStatus(status));
+                        }}
+                        style={{
+                          borderRadius: 10,
+                          borderCurve: 'continuous',
+                          backgroundColor:
+                            status === 'present'
+                              ? colors.presentBadgeBg
+                              : status === 'absent'
+                              ? colors.absentBadgeBg
+                              : status === 'cancelled'
+                              ? colors.cancelledBadgeBg
+                              : colors.actionBg,
+                        }}
+                        className="px-3 py-1.5 items-center justify-center min-w-[78px]"
                       >
-                        {status || 'Unmarked'}
-                      </Text>
-                    </View>
+                        <Text
+                          style={[
+                            styles.sfText,
+                            {
+                              fontFamily: fontFamilyNames.bold,
+                              color:
+                                status === 'present'
+                                  ? colors.presentBadgeText
+                                  : status === 'absent'
+                                  ? colors.absentBadgeText
+                                  : status === 'cancelled'
+                                  ? colors.cancelledBadgeText
+                                  : colors.textMuted,
+                              letterSpacing: -0.1,
+                            },
+                          ]}
+                          className="text-xs font-bold capitalize"
+                        >
+                          {status || 'Unmarked'}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <View
+                        style={{
+                          borderRadius: 10,
+                          borderCurve: 'continuous',
+                          backgroundColor:
+                            status === 'present'
+                              ? colors.presentBadgeBg
+                              : status === 'absent'
+                              ? colors.absentBadgeBg
+                              : status === 'cancelled'
+                              ? colors.cancelledBadgeBg
+                              : colors.actionBg,
+                        }}
+                        className="px-3 py-1.5 items-center justify-center min-w-[78px]"
+                      >
+                        <Text
+                          style={[
+                            styles.sfText,
+                            {
+                              fontFamily: fontFamilyNames.bold,
+                              color:
+                                status === 'present'
+                                  ? colors.presentBadgeText
+                                  : status === 'absent'
+                                  ? colors.absentBadgeText
+                                  : status === 'cancelled'
+                                  ? colors.cancelledBadgeText
+                                  : colors.textMuted,
+                              letterSpacing: -0.1,
+                            },
+                          ]}
+                          className="text-xs font-bold capitalize"
+                        >
+                          {status || 'Unmarked'}
+                        </Text>
+                      </View>
+                    )}
                   </View>
                 );
               })
