@@ -8,11 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
-import androidx.glance.appwidget.updateAll
-import kotlinx.coroutines.runBlocking
-import java.util.concurrent.Executors
 
 class BoundTodayWidgetReceiver : AppWidgetProvider() {
 
@@ -29,77 +27,18 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            ACTION_MARK_SESSION -> {
-                val sessionId = intent.getStringExtra(EXTRA_SESSION_ID) ?: return
-                val targetStatus = intent.getStringExtra(EXTRA_TARGET_STATUS) ?: return
-
-                if (!WidgetStorage.isPro(context)) {
-                    context.startActivity(boundDeepLinkIntent(context, "bound://paywall?source=widget_action"))
-                    return
-                }
-
-                // 1. Synchronous snapshot + pending-queue update (< 2ms)
-                val pendingWrite = WidgetStorage.updateSessionStatus(context, sessionId, targetStatus)
-
-                // 2. Immediate visual redraw via native RemoteViews (no WorkManager/Glance delay)
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 updateAllWidgets(context)
-
-                // 3. Persist to SQLite and refresh Subject widgets asynchronously
-                val pendingResult = goAsync()
-                bgExecutor.execute {
-                    try {
-                        if (pendingWrite != null) {
-                            WidgetStorage.persistSessionWritesToSqlite(context, listOf(pendingWrite))
-                        }
-                        runBlocking {
-                            try {
-                                BoundSubjectWidget().updateAll(context)
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                            }
-                        }
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
-            }
-
-            ACTION_BATCH_MARK -> {
-                if (!WidgetStorage.isPro(context)) {
-                    context.startActivity(boundDeepLinkIntent(context, "bound://paywall?source=widget_batch"))
-                    return
-                }
-
-                val writes = WidgetStorage.batchMarkAllPresent(context)
-                updateAllWidgets(context)
-
-                val pendingResult = goAsync()
-                bgExecutor.execute {
-                    try {
-                        if (writes.isNotEmpty()) {
-                            WidgetStorage.persistSessionWritesToSqlite(context, writes)
-                        }
-                        runBlocking {
-                            try {
-                                BoundSubjectWidget().updateAll(context)
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                            }
-                        }
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
-            }
-
-            ACTION_OPEN_STATS -> {
-                val subjectId = intent.getStringExtra(EXTRA_SUBJECT_ID) ?: return
-                context.startActivity(boundDeepLinkIntent(context, "bound://stats/$subjectId"))
             }
         }
     }
 
     companion object {
+        private const val TAG = "BoundWidget"
         const val ACTION_MARK_SESSION = "com.bound.attendance.widget.ACTION_MARK_SESSION"
         const val ACTION_BATCH_MARK = "com.bound.attendance.widget.ACTION_BATCH_MARK"
         const val ACTION_OPEN_STATS = "com.bound.attendance.widget.ACTION_OPEN_STATS"
@@ -107,15 +46,36 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
         const val EXTRA_TARGET_STATUS = "target_status"
         const val EXTRA_SUBJECT_ID = "subject_id"
 
-        private val bgExecutor = Executors.newSingleThreadExecutor()
-
         fun updateAllWidgets(context: Context) {
-            val appWidgetManager = AppWidgetManager.getInstance(context)
-            val component = ComponentName(context, BoundTodayWidgetReceiver::class.java)
-            val appWidgetIds = appWidgetManager.getAppWidgetIds(component)
-            if (appWidgetIds.isEmpty()) return
-            for (appWidgetId in appWidgetIds) {
-                updateSingleWidget(context, appWidgetManager, appWidgetId)
+            try {
+                val appWidgetManager = AppWidgetManager.getInstance(context)
+                val component = ComponentName(context, BoundTodayWidgetReceiver::class.java)
+                val appWidgetIds = appWidgetManager.getAppWidgetIds(component)
+                if (appWidgetIds.isEmpty()) return
+                for (appWidgetId in appWidgetIds) {
+                    updateSingleWidget(context, appWidgetManager, appWidgetId)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to update all Today widgets", e)
+                WidgetStorage.recordLastError(context, "updateAllWidgets error: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+
+        private fun buildErrorRemoteViews(
+            context: Context,
+            appWidgetId: Int,
+            detail: String
+        ): RemoteViews {
+            val openPi = PendingIntent.getActivity(
+                context,
+                appWidgetId * 10 + 9,
+                boundDeepLinkIntent(context, "bound:///"),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            return RemoteViews(context.packageName, R.layout.bound_widget_error).apply {
+                setTextViewText(R.id.bound_error_title, "Bound · Tap to open")
+                setTextViewText(R.id.bound_error_detail, detail)
+                setOnClickPendingIntent(R.id.bound_error_root, openPi)
             }
         }
 
@@ -124,37 +84,66 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int
         ) {
-            val views = buildRemoteViews(context, appWidgetId)
-            appWidgetManager.updateAppWidget(appWidgetId, views)
-            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_sessions_list)
+            try {
+                val views = buildRemoteViews(context, appWidgetId)
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                    @Suppress("DEPRECATION")
+                    appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.widget_sessions_list)
+                }
+            } catch (e: Exception) {
+                val detail = "${e.javaClass.simpleName}: ${e.message ?: "Unknown error"}"
+                Log.e(TAG, "Failed to update Today widget id=$appWidgetId: $detail", e)
+                WidgetStorage.recordLastError(context, detail)
+                try {
+                    appWidgetManager.updateAppWidget(
+                        appWidgetId,
+                        buildErrorRemoteViews(context, appWidgetId, "Tap to open Bound and retry")
+                    )
+                } catch (fallbackErr: Exception) {
+                    Log.e(TAG, "Failed to push fallback error view", fallbackErr)
+                }
+            }
         }
 
         private fun buildRemoteViews(context: Context, appWidgetId: Int): RemoteViews {
+            return try {
+                buildRemoteViewsInternal(context, appWidgetId)
+            } catch (e: Exception) {
+                val detail = "${e.javaClass.simpleName}: ${e.message ?: "Unknown error"}"
+                Log.e(TAG, "buildRemoteViews failed for id=$appWidgetId: $detail", e)
+                WidgetStorage.recordLastError(context, detail)
+                buildErrorRemoteViews(context, appWidgetId, "Tap to open Bound and retry")
+            }
+        }
+
+        private fun buildRemoteViewsInternal(context: Context, appWidgetId: Int): RemoteViews {
             val snapshot = WidgetStorage.getSnapshot(context)
+            val isStale = snapshot != null && WidgetStorage.isSnapshotStale(snapshot)
             val isPro = WidgetStorage.isPro(context)
             val views = RemoteViews(context.packageName, R.layout.bound_today_widget)
 
             // Header date & remaining count
             val contextText = when {
-                snapshot == null -> "Today"
+                snapshot == null || isStale -> "Today"
                 snapshot.isHoliday -> "${snapshot.formattedDate} · Holiday"
                 else -> "${snapshot.formattedDate} · ${snapshot.unmarkedCount} left"
             }
             views.setTextViewText(R.id.widget_date_text, contextText)
 
-            // Brand lockup -> open Today tab
+            // Brand lockup -> open Today tab (unique requestCode per widget instance)
             val openTodayPi = PendingIntent.getActivity(
                 context,
-                1001,
+                appWidgetId * 10 + 1,
                 boundDeepLinkIntent(context, "bound:///"),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_brand_lockup, openTodayPi)
 
             // Header right pill visibility
-            val showAllPresent = isPro && snapshot != null && !snapshot.isHoliday &&
+            val showAllPresent = isPro && snapshot != null && !isStale && !snapshot.isHoliday &&
                 snapshot.sessions.isNotEmpty() && snapshot.unmarkedCount > 0
-            val showAllMarked = isPro && snapshot != null && !snapshot.isHoliday &&
+            val showAllMarked = isPro && snapshot != null && !isStale && !snapshot.isHoliday &&
                 snapshot.sessions.isNotEmpty() && snapshot.unmarkedCount == 0
             val showProBadge = !isPro
 
@@ -163,13 +152,13 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_badge_pro, if (showProBadge) View.VISIBLE else View.GONE)
 
             if (showAllPresent) {
-                val batchIntent = Intent(context, BoundTodayWidgetReceiver::class.java).apply {
+                val batchIntent = Intent(context, BoundTodayWidgetActionReceiver::class.java).apply {
                     action = ACTION_BATCH_MARK
                     addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 }
                 val batchPi = PendingIntent.getBroadcast(
                     context,
-                    1002,
+                    appWidgetId * 10 + 2,
                     batchIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
@@ -179,7 +168,7 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
             if (showProBadge) {
                 val badgePaywallPi = PendingIntent.getActivity(
                     context,
-                    1003,
+                    appWidgetId * 10 + 3,
                     boundDeepLinkIntent(context, "bound://paywall?source=widget_badge"),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
@@ -194,16 +183,16 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
 
                 val lockedPaywallPi = PendingIntent.getActivity(
                     context,
-                    1004,
+                    appWidgetId * 10 + 4,
                     boundDeepLinkIntent(context, "bound://paywall?source=widget_locked"),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 views.setOnClickPendingIntent(R.id.widget_state_locked_card, lockedPaywallPi)
-            } else if (snapshot == null) {
+            } else if (snapshot == null || isStale) {
                 views.setViewVisibility(R.id.widget_sessions_list, View.GONE)
                 views.setViewVisibility(R.id.widget_state_locked_card, View.GONE)
                 views.setViewVisibility(R.id.widget_state_empty_card, View.VISIBLE)
-                views.setTextViewText(R.id.widget_empty_title, "Tap to open Bound")
+                views.setTextViewText(R.id.widget_empty_title, if (isStale) "Open Bound to sync" else "Tap to open Bound")
                 views.setTextViewText(R.id.widget_empty_subtitle, "Today's classes will sync automatically")
                 views.setViewVisibility(R.id.widget_empty_subtitle, View.VISIBLE)
                 views.setOnClickPendingIntent(R.id.widget_state_empty_card, openTodayPi)
@@ -226,14 +215,27 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_state_locked_card, View.GONE)
                 views.setViewVisibility(R.id.widget_sessions_list, View.VISIBLE)
 
-                val serviceIntent = Intent(context, BoundTodayWidgetService::class.java).apply {
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                    data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val builder = RemoteViews.RemoteCollectionItems.Builder()
+                    for (session in snapshot.sessions) {
+                        builder.addItem(
+                            stableSessionItemId(session),
+                            buildTodaySessionItemViews(context, session)
+                        )
+                    }
+                    builder.setHasStableIds(true)
+                    builder.setViewTypeCount(1)
+                    views.setRemoteAdapter(R.id.widget_sessions_list, builder.build())
+                } else {
+                    val serviceIntent = Intent(context, BoundTodayWidgetService::class.java).apply {
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                        data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
+                    }
+                    @Suppress("DEPRECATION")
+                    views.setRemoteAdapter(R.id.widget_sessions_list, serviceIntent)
                 }
-                @Suppress("DEPRECATION")
-                views.setRemoteAdapter(R.id.widget_sessions_list, serviceIntent)
 
-                val templateIntent = Intent(context, BoundTodayWidgetReceiver::class.java).apply {
+                val templateIntent = Intent(context, BoundTodayWidgetActionReceiver::class.java).apply {
                     addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 }
                 val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -243,7 +245,7 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
                 }
                 val templatePi = PendingIntent.getBroadcast(
                     context,
-                    1005 + appWidgetId,
+                    appWidgetId * 10 + 5,
                     templateIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag
                 )

@@ -70,25 +70,70 @@ data class PendingSessionWrite(
 object WidgetStorage {
     const val AUTO_SUBJECT_ID = "auto"
 
-    private const val TAG = "BoundWidgets"
+    private const val TAG = "BoundWidget"
     private const val PREFS_NAME = "bound_widget_prefs"
     private const val KEY_SNAPSHOT = "snapshot_json"
     private const val KEY_IS_PRO = "is_pro"
+    private const val KEY_PRO_LAST_SYNCED_MS = "pro_last_synced_ms"
+    private const val PRO_OFFLINE_GRACE_MS = 7L * 24L * 60L * 60L * 1000L
     private const val KEY_PINNED_PREFIX = "pinned_subject_"
     private const val KEY_PENDING_PIN = "pending_pin_subject"
     private const val KEY_PENDING_ACTIONS = "pending_widget_actions"
+    private const val KEY_LAST_ERROR_MSG = "last_widget_error_msg"
+    private const val KEY_LAST_ERROR_AT = "last_widget_error_at"
     private const val DB_NAME = "bound.db"
+    // Must match TARGET_SCHEMA_VERSION in src/db/migrations.ts
+    private const val EXPECTED_DB_USER_VERSION = 3
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
     fun isPro(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_IS_PRO, true)
+        val prefs = getPrefs(context)
+        val stored = prefs.getBoolean(KEY_IS_PRO, false)
+        if (!stored) return false
+        val lastSynced = prefs.getLong(KEY_PRO_LAST_SYNCED_MS, 0L)
+        if (lastSynced <= 0L) return false
+        val elapsed = System.currentTimeMillis() - lastSynced
+        return elapsed in 0L..PRO_OFFLINE_GRACE_MS
     }
 
     fun setPro(context: Context, isPro: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_IS_PRO, isPro).apply()
+        getPrefs(context).edit()
+            .putBoolean(KEY_IS_PRO, isPro)
+            .putLong(KEY_PRO_LAST_SYNCED_MS, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun recordLastError(context: Context, message: String) {
+        getPrefs(context).edit()
+            .putString(KEY_LAST_ERROR_MSG, message.take(500))
+            .putString(KEY_LAST_ERROR_AT, nowUtcIso())
+            .apply()
+    }
+
+    fun getLastError(context: Context): Pair<String, String>? {
+        val prefs = getPrefs(context)
+        val msg = prefs.getString(KEY_LAST_ERROR_MSG, null) ?: return null
+        val at = prefs.getString(KEY_LAST_ERROR_AT, "") ?: ""
+        return Pair(msg, at)
+    }
+
+    fun clearLastError(context: Context) {
+        getPrefs(context).edit()
+            .remove(KEY_LAST_ERROR_MSG)
+            .remove(KEY_LAST_ERROR_AT)
+            .apply()
+    }
+
+    fun todayDateString(): String {
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    }
+
+    fun isSnapshotStale(snapshot: WidgetSnapshot): Boolean {
+        if (snapshot.date.isBlank()) return true
+        return snapshot.date != todayDateString()
     }
 
     fun setPinnedSubject(context: Context, appWidgetId: Int, subjectIdOrAuto: String) {
@@ -158,7 +203,7 @@ object WidgetStorage {
         val jsonStr = getPrefs(context).getString(KEY_SNAPSHOT, null) ?: return null
         return try {
             val root = JSONObject(jsonStr)
-            val isPro = getPrefs(context).getBoolean(KEY_IS_PRO, root.optBoolean("isPro", true))
+            val isPro = isPro(context)
             val date = root.optString("date", "")
             val formattedDate = root.optString("formattedDate", "Today")
             val unmarkedCount = root.optInt("unmarkedCount", 0)
@@ -176,21 +221,27 @@ object WidgetStorage {
             val sessionsArray = root.optJSONArray("sessions") ?: JSONArray()
             val sessionList = mutableListOf<WidgetSessionItem>()
             for (i in 0 until sessionsArray.length()) {
-                val s = sessionsArray.getJSONObject(i)
+                val s = sessionsArray.optJSONObject(i) ?: continue
+                val sessionId = s.optString("sessionId", "")
+                val subjectId = s.optString("subjectId", "")
+                val subjectName = s.optString("subjectName", "")
+                if (sessionId.isBlank() || subjectId.isBlank() || subjectName.isBlank()) continue
+                val rawPct = s.optDouble("percentage", 0.0)
+                val safePct = if (rawPct.isFinite() && rawPct >= 0.0) rawPct else 0.0
                 sessionList.add(
                     WidgetSessionItem(
-                        sessionId = s.getString("sessionId"),
-                        subjectId = s.getString("subjectId"),
-                        subjectName = s.getString("subjectName"),
-                        subjectCode = s.optString("subjectCode", s.getString("subjectName")),
-                        subjectColor = s.optString("subjectColor", "#3DDC84"),
-                        subjectCategory = s.optString("subjectCategory", "general"),
-                        startTime = s.optString("startTime", "09:00"),
-                        endTime = s.optString("endTime", "10:00"),
-                        status = if (s.isNull("status")) null else s.getString("status"),
-                        percentage = s.optDouble("percentage", 0.0),
-                        statusColor = s.optString("statusColor", "#3DDC84"),
-                        statusLabel = s.optString("statusLabel", "Can miss 0")
+                        sessionId = sessionId,
+                        subjectId = subjectId,
+                        subjectName = subjectName,
+                        subjectCode = s.optString("subjectCode", subjectName).ifBlank { subjectName },
+                        subjectColor = s.optString("subjectColor", "#3DDC84").ifBlank { "#3DDC84" },
+                        subjectCategory = s.optString("subjectCategory", "general").ifBlank { "general" },
+                        startTime = s.optString("startTime", "09:00").ifBlank { "09:00" },
+                        endTime = s.optString("endTime", "10:00").ifBlank { "10:00" },
+                        status = if (s.isNull("status")) null else s.optString("status", "").ifBlank { null },
+                        percentage = safePct,
+                        statusColor = s.optString("statusColor", "#3DDC84").ifBlank { "#3DDC84" },
+                        statusLabel = s.optString("statusLabel", "Can miss 0").ifBlank { "Can miss 0" }
                     )
                 )
             }
@@ -198,21 +249,26 @@ object WidgetStorage {
             val subjectsArray = root.optJSONArray("subjects") ?: JSONArray()
             val subjectList = mutableListOf<WidgetSubjectItem>()
             for (i in 0 until subjectsArray.length()) {
-                val sub = subjectsArray.getJSONObject(i)
+                val sub = subjectsArray.optJSONObject(i) ?: continue
+                val subjectId = sub.optString("subjectId", "")
+                val subjectName = sub.optString("subjectName", "")
+                if (subjectId.isBlank() || subjectName.isBlank()) continue
+                val rawPct = sub.optDouble("percentage", 0.0)
+                val safePct = if (rawPct.isFinite() && rawPct >= 0.0) rawPct else 0.0
                 subjectList.add(
                     WidgetSubjectItem(
-                        subjectId = sub.getString("subjectId"),
-                        subjectName = sub.getString("subjectName"),
-                        subjectCode = sub.optString("subjectCode", sub.getString("subjectName")),
-                        subjectColor = sub.optString("subjectColor", "#3DDC84"),
-                        subjectCategory = sub.optString("subjectCategory", "general"),
-                        attended = sub.optInt("attended", 0),
-                        absent = sub.optInt("absent", 0),
-                        totalHeld = sub.optInt("totalHeld", 0),
-                        percentage = sub.optDouble("percentage", 0.0),
+                        subjectId = subjectId,
+                        subjectName = subjectName,
+                        subjectCode = sub.optString("subjectCode", subjectName).ifBlank { subjectName },
+                        subjectColor = sub.optString("subjectColor", "#3DDC84").ifBlank { "#3DDC84" },
+                        subjectCategory = sub.optString("subjectCategory", "general").ifBlank { "general" },
+                        attended = sub.optInt("attended", 0).coerceAtLeast(0),
+                        absent = sub.optInt("absent", 0).coerceAtLeast(0),
+                        totalHeld = sub.optInt("totalHeld", 0).coerceAtLeast(0),
+                        percentage = safePct,
                         effectiveTarget = sub.optDouble("effectiveTarget", targetPercentage),
-                        tier = sub.optString("tier", "neutral"),
-                        statusLabel = sub.optString("statusLabel", "No classes yet")
+                        tier = sub.optString("tier", "neutral").ifBlank { "neutral" },
+                        statusLabel = sub.optString("statusLabel", "No classes yet").ifBlank { "No classes yet" }
                     )
                 )
             }
@@ -232,7 +288,8 @@ object WidgetStorage {
                 subjects = subjectList
             )
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG, "Failed to parse widget snapshot JSON", e)
+            recordLastError(context, "Snapshot parse error: ${e.message ?: e.javaClass.simpleName}")
             null
         }
     }
@@ -476,11 +533,11 @@ object WidgetStorage {
         return raw
     }
 
-    fun persistSessionWritesToSqlite(context: Context, writes: List<PendingSessionWrite>) {
-        if (writes.isEmpty()) return
-        val dbFile = resolveDatabaseFile(context) ?: return
+    fun persistSessionWritesToSqlite(context: Context, writes: List<PendingSessionWrite>): Boolean {
+        if (writes.isEmpty()) return true
+        val dbFile = resolveDatabaseFile(context) ?: return false
         var db: SQLiteDatabase? = null
-        try {
+        return try {
             db = SQLiteDatabase.openDatabase(
                 dbFile.absolutePath,
                 null,
@@ -492,20 +549,45 @@ object WidgetStorage {
                 // Ignore if already configured
             }
             db.rawQuery("PRAGMA busy_timeout = 3000", null)?.close()
+
+            var userVersion = 0
+            db.rawQuery("PRAGMA user_version", null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    userVersion = cursor.getInt(0)
+                }
+            }
+            if (userVersion != EXPECTED_DB_USER_VERSION) {
+                Log.w(
+                    TAG,
+                    "Skipping direct SQLite write: user_version=$userVersion != expected=$EXPECTED_DB_USER_VERSION; keeping actions in pending queue"
+                )
+                return false
+            }
+
             db.beginTransaction()
             try {
                 for (w in writes) {
-                    db.execSQL(
-                        "UPDATE sessions SET status = ?, marked_at = ? WHERE id = ?",
-                        arrayOf(w.status, w.markedAt, w.sessionId)
-                    )
+                    if (w.markedAt != null) {
+                        db.execSQL(
+                            "UPDATE sessions SET status = ?, marked_at = ? WHERE id = ? AND (marked_at IS NULL OR marked_at <= ?)",
+                            arrayOf(w.status, w.markedAt, w.sessionId, w.markedAt)
+                        )
+                    } else {
+                        db.execSQL(
+                            "UPDATE sessions SET status = NULL, marked_at = NULL WHERE id = ? AND status IS NOT NULL",
+                            arrayOf(w.sessionId)
+                        )
+                    }
                 }
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
             }
+            true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to persist widget session writes to SQLite", e)
+            recordLastError(context, "SQLite write error: ${e.message ?: e.javaClass.simpleName}")
+            false
         } finally {
             try {
                 db?.close()

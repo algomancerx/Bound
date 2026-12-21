@@ -13,4 +13,6 @@
     android:widgetFeatures="reconfigurable"
     android:configure="com.bound.attendance.widget.BoundSubjectConfigActivity"
     android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/bound_widget_error"
+    android:previewLayout="@layout/bound_widget_error"
     android:description="@string/subject_widget_description" />

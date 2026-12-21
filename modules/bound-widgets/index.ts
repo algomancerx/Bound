@@ -75,12 +75,12 @@ export function setWidgetProStatus(isPro: boolean): boolean {
 }
 
 export function getWidgetProStatus(): boolean {
-  if (!BoundWidgetsNative) return true;
+  if (!BoundWidgetsNative) return false;
   try {
     const val = BoundWidgetsNative.getEntitlementStatus();
-    return typeof val === 'boolean' ? val : true;
+    return typeof val === 'boolean' ? val : false;
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -109,6 +109,53 @@ export interface PendingWidgetAction {
   sessionId: string;
   status: 'present' | 'absent' | 'cancelled' | null;
   markedAt: string | null;
+}
+
+export interface WidgetDiagnosticError {
+  message: string;
+  timestamp: string;
+}
+
+export function getLastWidgetError(): WidgetDiagnosticError | null {
+  if (!BoundWidgetsNative || typeof BoundWidgetsNative.getLastWidgetError !== 'function') {
+    return null;
+  }
+  try {
+    const raw = BoundWidgetsNative.getLastWidgetError();
+    if (typeof raw !== 'string' || !raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.message === 'string') {
+      return {
+        message: parsed.message,
+        timestamp: typeof parsed.timestamp === 'string' ? parsed.timestamp : '',
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearLastWidgetError(): boolean {
+  if (!BoundWidgetsNative || typeof BoundWidgetsNative.clearLastWidgetError !== 'function') {
+    return false;
+  }
+  try {
+    return Boolean(BoundWidgetsNative.clearLastWidgetError());
+  } catch {
+    return false;
+  }
+}
+
+export function copyWidgetDiagnosticText(text: string): boolean {
+  if (!BoundWidgetsNative || typeof BoundWidgetsNative.copyTextToClipboard !== 'function') {
+    return false;
+  }
+  try {
+    return Boolean(BoundWidgetsNative.copyTextToClipboard(text));
+  } catch {
+    return false;
+  }
 }
 
 export function consumePendingWidgetActions(): PendingWidgetAction[] {

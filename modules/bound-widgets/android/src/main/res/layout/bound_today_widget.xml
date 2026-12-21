@@ -142,15 +142,12 @@
         </LinearLayout>
     </LinearLayout>
 
-    <Space
-        android:layout_width="match_parent"
-        android:layout_height="8dp" />
-
     <!-- Scrollable Sessions List -->
     <ListView
         android:id="@+id/widget_sessions_list"
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:layout_marginTop="8dp"
         android:layout_weight="1"
         android:divider="@android:color/transparent"
         android:dividerHeight="6dp"
@@ -163,6 +160,7 @@
         android:id="@+id/widget_state_empty_card"
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:layout_marginTop="8dp"
         android:layout_weight="1"
         android:background="@drawable/bg_widget_card"
         android:gravity="center"
@@ -196,6 +194,7 @@
         android:id="@+id/widget_state_locked_card"
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:layout_marginTop="8dp"
         android:layout_weight="1"
         android:background="@drawable/bg_widget_card"
         android:gravity="center"

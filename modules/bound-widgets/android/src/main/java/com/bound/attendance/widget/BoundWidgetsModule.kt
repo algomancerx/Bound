@@ -54,13 +54,41 @@ class BoundWidgetsModule : Module() {
         }
 
         Function("getEntitlementStatus") {
-            val context = appContext.reactContext ?: return@Function true
+            val context = appContext.reactContext ?: return@Function false
             return@Function WidgetStorage.isPro(context)
         }
 
         Function("consumePendingActions") {
             val context = appContext.reactContext ?: return@Function "[]"
             return@Function WidgetStorage.consumePendingActionsJson(context)
+        }
+
+        Function("getLastWidgetError") {
+            val context = appContext.reactContext ?: return@Function null
+            val err = WidgetStorage.getLastError(context) ?: return@Function null
+            return@Function org.json.JSONObject().apply {
+                put("message", err.first)
+                put("timestamp", err.second)
+            }.toString()
+        }
+
+        Function("clearLastWidgetError") {
+            val context = appContext.reactContext ?: return@Function false
+            WidgetStorage.clearLastError(context)
+            return@Function true
+        }
+
+        Function("copyTextToClipboard") { text: String ->
+            val context = appContext.reactContext ?: return@Function false
+            return@Function try {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    ?: return@Function false
+                val clip = android.content.ClipData.newPlainText("Bound Widget Error", text)
+                clipboard.setPrimaryClip(clip)
+                true
+            } catch (_: Exception) {
+                false
+            }
         }
 
         AsyncFunction("requestWidgetUpdate") {

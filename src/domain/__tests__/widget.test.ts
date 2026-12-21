@@ -225,3 +225,52 @@ test('buildWidgetSnapshot places unmarked sessions at the top and marked session
     ['ses-3', 'ses-2', 'ses-4', 'ses-1']
   );
 });
+
+test('buildWidgetSnapshot handles 30+ sessions, unknown category fallback, and deleted subjects safely', () => {
+  const todayStr = getLocalTodayStr();
+  const subjects: Subject[] = [
+    {
+      id: 'sub-unknown',
+      name: 'Unclassified Special Seminar With A Very Very Long Subject Title That Should Still Work',
+      code: 'USS9999',
+      color: '#1E9BFF',
+      targetPct: null,
+      baselinePresent: 5,
+      baselineAbsent: 1,
+      startDate: '2026-01-01',
+      endDate: null,
+      archivedAt: null,
+      createdAt: '2026-01-01',
+    },
+  ];
+
+  const sessions: Session[] = Array.from({ length: 32 }, (_, idx) => {
+    const hour = String(8 + (idx % 12)).padStart(2, '0');
+    const min = String((idx * 5) % 60).padStart(2, '0');
+    return {
+      id: `ses-${idx}`,
+      subjectId: idx === 31 ? 'deleted-sub' : 'sub-unknown',
+      slotId: `slot-${idx}`,
+      date: todayStr,
+      startTime: `${hour}:${min}`,
+      endTime: `${hour}:${min}`,
+      status: idx % 3 === 0 ? 'present' : null,
+      markedAt: idx % 3 === 0 ? '2026-12-21T08:00:00.000Z' : null,
+    };
+  });
+
+  const snapshot = buildWidgetSnapshot(subjects, sessions, [], baseSettings, true);
+  // Deleted subject session is skipped from sessionItems
+  assert.equal(snapshot.sessions.length, 31);
+  assert.equal(snapshot.subjects[0].subjectCategory, 'general');
+
+  // All unmarked items must precede all marked items
+  let seenMarked = false;
+  for (const item of snapshot.sessions) {
+    if (item.status !== null) {
+      seenMarked = true;
+    } else {
+      assert.equal(seenMarked, false, 'Unmarked session appeared after a marked session');
+    }
+  }
+});
