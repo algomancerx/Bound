@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,8 +7,8 @@ import {
   StyleSheet,
   Animated,
   Easing,
-  AccessibilityInfo,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, {
   Easing as ReanimatedEasing,
   FadeIn,
@@ -17,10 +17,12 @@ import Reanimated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { Haptics } from '../utils/haptics';
-import { Session, Subject, ScheduleSlot, Holiday } from '../types';
+import { Session, Subject, ScheduleSlot, Holiday, AttendanceStatus } from '../types';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -32,6 +34,9 @@ import { SegmentedControl } from './SegmentedControl';
 import { DayLogSheet } from './DayLogSheet';
 
 const EMIL_EASE_OUT = ReanimatedEasing.bezier(0.23, 1, 0.32, 1);
+const CALENDAR_SETTLE_SPRING = { duration: 240, dampingRatio: 0.92 };
+const SWIPE_DISTANCE_THRESHOLD = 48;
+const SWIPE_VELOCITY_THRESHOLD = 420;
 import {
   isSlotEffectiveOnDate,
   isSubjectActiveOnDate,
@@ -40,7 +45,19 @@ import {
   formatCardDate,
   getTodayDateString,
   formatTime12h,
+  dateStringToEpochDays,
+  epochDaysToDateString,
+  SHORT_MONTHS,
+  WEEKDAY_INITIALS,
+  formatWeekRangeLabel,
 } from '../domain/attendance';
+
+function getNextStatus(current: AttendanceStatus): AttendanceStatus {
+  if (current === null) return 'present';
+  if (current === 'present') return 'absent';
+  if (current === 'absent') return 'cancelled';
+  return null;
+}
 
 interface CalendarCardProps {
   selectedDate: string; // YYYY-MM-DD
@@ -53,6 +70,8 @@ interface CalendarCardProps {
   viewMode: 'month' | 'week';
   onViewModeChange?: (mode: 'month' | 'week') => void;
   todayDate?: string;
+  onMarkSession?: (session: Session, nextStatus: AttendanceStatus) => void;
+  onBatchMarkDay?: (dateStr: string) => void;
 }
 
 const MONTH_NAMES = [
@@ -60,7 +79,7 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
-const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const WEEKDAYS = WEEKDAY_INITIALS;
 
 /**
  * Summarizes attendance status for a day's classes
@@ -157,6 +176,8 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
   viewMode,
   onViewModeChange,
   todayDate = getTodayDateString(),
+  onMarkSession,
+  onBatchMarkDay,
 }) => {
   const { colors, isDark } = useTheme();
 
@@ -164,15 +185,16 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
   const [sheetDate, setSheetDate] = useState<string | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
 
-  // Month navigation state
-  const [currentYear, setCurrentYear] = useState(() => {
-    const [y] = selectedDate.split('-').map(Number);
-    return y || new Date().getFullYear();
+  // Month navigation state (combined so rapid Dec <-> Jan steps never desync)
+  const [monthCursor, setMonthCursor] = useState(() => {
+    const [y, m] = selectedDate.split('-').map(Number);
+    return {
+      year: y || new Date().getFullYear(),
+      month: (m || new Date().getMonth() + 1) - 1, // 0-indexed
+    };
   });
-  const [currentMonth, setCurrentMonth] = useState(() => {
-    const [, m] = selectedDate.split('-').map(Number);
-    return (m || (new Date().getMonth() + 1)) - 1; // 0-indexed
-  });
+  const currentYear = monthCursor.year;
+  const currentMonth = monthCursor.month;
 
   // Week navigation state
   const [currentWeekMonday, setCurrentWeekMonday] = useState(() =>
@@ -187,8 +209,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
   useEffect(() => {
     const [y, m] = selectedDate.split('-').map(Number);
     if (y && m) {
-      setCurrentYear(y);
-      setCurrentMonth(m - 1);
+      setMonthCursor({ year: y, month: m - 1 });
     }
     const mon = getMondayOfDate(selectedDate);
     setCurrentWeekMonday(mon);
@@ -217,120 +238,156 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
     }
   }, [currentWeekMonday, viewMode, getSessionsForDate]);
 
-  // Reduced motion support
-  const [reduceMotion, setReduceMotion] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => sub?.remove();
-  }, []);
+  // Reduced motion support + UI-thread Reanimated transitions (parity with DatePillSelector)
+  const shouldReduceMotion = useReducedMotion() ?? false;
 
-  // Animated transitions
-  const gridFade = useRef(new Animated.Value(1)).current;
-  const gridTranslateX = useRef(new Animated.Value(0)).current;
+  const monthDragX = useSharedValue(0);
+  const monthOpacity = useSharedValue(1);
+  const monthDidStep = useSharedValue(false);
 
-  const weekFade = useRef(new Animated.Value(1)).current;
-  const weekTranslateX = useRef(new Animated.Value(0)).current;
+  const weekDragX = useSharedValue(0);
+  const weekOpacity = useSharedValue(1);
+  const weekDidStep = useSharedValue(false);
 
-  const triggerMonthTransition = (direction: 'left' | 'right') => {
-    Haptics.selectionAsync();
-    gridFade.stopAnimation();
-    gridTranslateX.stopAnimation();
-    if (reduceMotion) {
-      gridFade.setValue(0.5);
-      gridTranslateX.setValue(0);
-      Animated.timing(gridFade, {
-        toValue: 1,
-        duration: 120,
-        useNativeDriver: true,
-      }).start();
-      return;
-    }
-    gridFade.setValue(0.35);
-    gridTranslateX.setValue(direction === 'left' ? 18 : -18);
-    Animated.parallel([
-      Animated.timing(gridFade, {
-        toValue: 1,
-        duration: 200,
-        easing: Easing.bezier(0.23, 1, 0.32, 1),
-        useNativeDriver: true,
-      }),
-      Animated.spring(gridTranslateX, {
-        toValue: 0,
-        damping: 20,
-        stiffness: 260,
-        mass: 0.65,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  };
+  const commitMonthStep = useCallback(
+    (deltaMonths: number) => {
+      Haptics.selectionAsync();
+      setMonthCursor((prev) => {
+        const nextTotal = prev.year * 12 + prev.month + deltaMonths;
+        return {
+          year: Math.floor(nextTotal / 12),
+          month: ((nextTotal % 12) + 12) % 12,
+        };
+      });
 
-  const prevMonth = () => {
-    triggerMonthTransition('right');
-    if (currentMonth === 0) {
-      setCurrentMonth(11);
-      setCurrentYear(currentYear - 1);
-    } else {
-      setCurrentMonth(currentMonth - 1);
-    }
-  };
+      if (shouldReduceMotion) {
+        monthDragX.set(0);
+        monthOpacity.set(0.55);
+        monthOpacity.set(withTiming(1, { duration: 140, easing: EMIL_EASE_OUT }));
+        return;
+      }
 
-  const nextMonth = () => {
-    triggerMonthTransition('left');
-    if (currentMonth === 11) {
-      setCurrentMonth(0);
-      setCurrentYear(currentYear + 1);
-    } else {
-      setCurrentMonth(currentMonth + 1);
-    }
-  };
+      monthDragX.set(deltaMonths > 0 ? 22 : -22);
+      monthOpacity.set(0.45);
+      monthDragX.set(withSpring(0, CALENDAR_SETTLE_SPRING));
+      monthOpacity.set(withTiming(1, { duration: 180, easing: EMIL_EASE_OUT }));
+    },
+    [shouldReduceMotion, monthDragX, monthOpacity]
+  );
 
-  const triggerWeekTransition = (direction: 'left' | 'right') => {
-    Haptics.selectionAsync();
-    weekFade.stopAnimation();
-    weekTranslateX.stopAnimation();
-    if (reduceMotion) {
-      weekFade.setValue(0.5);
-      weekTranslateX.setValue(0);
-      Animated.timing(weekFade, {
-        toValue: 1,
-        duration: 120,
-        useNativeDriver: true,
-      }).start();
-      return;
-    }
-    weekFade.setValue(0.35);
-    weekTranslateX.setValue(direction === 'left' ? 18 : -18);
-    Animated.parallel([
-      Animated.timing(weekFade, {
-        toValue: 1,
-        duration: 200,
-        easing: Easing.bezier(0.23, 1, 0.32, 1),
-        useNativeDriver: true,
-      }),
-      Animated.spring(weekTranslateX, {
-        toValue: 0,
-        damping: 20,
-        stiffness: 260,
-        mass: 0.65,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  };
+  const prevMonth = useCallback(() => commitMonthStep(-1), [commitMonthStep]);
+  const nextMonth = useCallback(() => commitMonthStep(1), [commitMonthStep]);
 
-  const prevWeek = () => {
-    triggerWeekTransition('right');
-    const [y, m, d] = currentWeekMonday.split('-').map(Number);
-    const newMon = new Date(Date.UTC(y, m - 1, d - 7));
-    setCurrentWeekMonday(newMon.toISOString().slice(0, 10));
-  };
+  const commitWeekStep = useCallback(
+    (deltaWeeks: number) => {
+      Haptics.selectionAsync();
+      setCurrentWeekMonday((prev) =>
+        epochDaysToDateString(dateStringToEpochDays(prev) + deltaWeeks * 7)
+      );
 
-  const nextWeek = () => {
-    triggerWeekTransition('left');
-    const [y, m, d] = currentWeekMonday.split('-').map(Number);
-    const newMon = new Date(Date.UTC(y, m - 1, d + 7));
-    setCurrentWeekMonday(newMon.toISOString().slice(0, 10));
-  };
+      if (shouldReduceMotion) {
+        weekDragX.set(0);
+        weekOpacity.set(0.55);
+        weekOpacity.set(withTiming(1, { duration: 140, easing: EMIL_EASE_OUT }));
+        return;
+      }
+
+      weekDragX.set(deltaWeeks > 0 ? 22 : -22);
+      weekOpacity.set(0.45);
+      weekDragX.set(withSpring(0, CALENDAR_SETTLE_SPRING));
+      weekOpacity.set(withTiming(1, { duration: 180, easing: EMIL_EASE_OUT }));
+    },
+    [shouldReduceMotion, weekDragX, weekOpacity]
+  );
+
+  const prevWeek = useCallback(() => commitWeekStep(-1), [commitWeekStep]);
+  const nextWeek = useCallback(() => commitWeekStep(1), [commitWeekStep]);
+
+  const monthPanGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-14, 14])
+        .failOffsetY([-10, 10])
+        .onStart(() => {
+          monthDidStep.set(false);
+        })
+        .onUpdate((e) => {
+          if (shouldReduceMotion) return;
+          monthDragX.set(e.translationX * 0.6);
+        })
+        .onEnd((e) => {
+          const shouldStep =
+            Math.abs(e.translationX) > SWIPE_DISTANCE_THRESHOLD ||
+            Math.abs(e.velocityX) > SWIPE_VELOCITY_THRESHOLD;
+
+          if (shouldStep) {
+            monthDidStep.set(true);
+            const delta = e.translationX < 0 ? 1 : -1;
+            scheduleOnRN(commitMonthStep, delta);
+          } else if (!shouldReduceMotion) {
+            monthDragX.set(
+              withSpring(0, {
+                ...CALENDAR_SETTLE_SPRING,
+                velocity: e.velocityX,
+              })
+            );
+          }
+        })
+        .onFinalize(() => {
+          if (!monthDidStep.get() && !shouldReduceMotion) {
+            monthDragX.set(withSpring(0, CALENDAR_SETTLE_SPRING));
+          }
+        }),
+    [shouldReduceMotion, monthDragX, monthDidStep, commitMonthStep]
+  );
+
+  const weekPanGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-14, 14])
+        .failOffsetY([-10, 10])
+        .onStart(() => {
+          weekDidStep.set(false);
+        })
+        .onUpdate((e) => {
+          if (shouldReduceMotion) return;
+          weekDragX.set(e.translationX * 0.6);
+        })
+        .onEnd((e) => {
+          const shouldStep =
+            Math.abs(e.translationX) > SWIPE_DISTANCE_THRESHOLD ||
+            Math.abs(e.velocityX) > SWIPE_VELOCITY_THRESHOLD;
+
+          if (shouldStep) {
+            weekDidStep.set(true);
+            const delta = e.translationX < 0 ? 1 : -1;
+            scheduleOnRN(commitWeekStep, delta);
+          } else if (!shouldReduceMotion) {
+            weekDragX.set(
+              withSpring(0, {
+                ...CALENDAR_SETTLE_SPRING,
+                velocity: e.velocityX,
+              })
+            );
+          }
+        })
+        .onFinalize(() => {
+          if (!weekDidStep.get() && !shouldReduceMotion) {
+            weekDragX.set(withSpring(0, CALENDAR_SETTLE_SPRING));
+          }
+        }),
+    [shouldReduceMotion, weekDragX, weekDidStep, commitWeekStep]
+  );
+
+  const monthAnimStyle = useAnimatedStyle(() => ({
+    opacity: monthOpacity.get(),
+    transform: [{ translateX: monthDragX.get() }],
+  }));
+
+  const weekAnimStyle = useAnimatedStyle(() => ({
+    opacity: weekOpacity.get(),
+    transform: [{ translateX: weekDragX.get() }],
+  }));
 
   // Subjects lookup map
   const subjectsMap = useMemo(() => {
@@ -441,19 +498,14 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
         <TactileChevronButton onPress={prevMonth} accessibilityLabel="Previous month">
           <ChevronLeftIcon size={16} color={colors.textSecondary} strokeWidth={2.4} />
         </TactileChevronButton>
-        <Animated.View
-          style={{
-            opacity: gridFade,
-            transform: [{ translateX: gridTranslateX }],
-          }}
-        >
+        <Reanimated.View style={monthAnimStyle}>
           <Text
             style={[styles.sfText, { color: colors.text }]}
             className="text-base font-bold tracking-wide"
           >
             {MONTH_NAMES[currentMonth]} {currentYear}
           </Text>
-        </Animated.View>
+        </Reanimated.View>
         <TactileChevronButton onPress={nextMonth} accessibilityLabel="Next month">
           <ChevronRightIcon size={16} color={colors.textSecondary} strokeWidth={2.4} />
         </TactileChevronButton>
@@ -475,10 +527,9 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
         ))}
       </View>
 
-      {/* Calendar Grid */}
-      <Animated.View
-        style={{ opacity: gridFade, transform: [{ translateX: gridTranslateX }] }}
-      >
+      {/* Calendar Grid (Swipeable + Reanimated spring settle) */}
+      <GestureDetector gesture={monthPanGesture}>
+        <Reanimated.View style={monthAnimStyle}>
         {monthRows.map((row, rowIdx) => (
           <View key={rowIdx} className="flex-row h-12">
             {row.map((dayNum, colIdx) => {
@@ -553,12 +604,10 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                           borderRadius: 2,
                           backgroundColor:
                             status === 'red'
-                              ? '#FF6B72'
+                              ? colors.statusDanger
                               : status === 'amber'
-                              ? '#FFB020'
-                              : isSelected
-                              ? '#FFFFFF'
-                              : '#30D158',
+                              ? colors.statusWarning
+                              : colors.statusSafe,
                         }}
                       />
                     )}
@@ -568,9 +617,10 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
             })}
           </View>
         ))}
-      </Animated.View>
+        </Reanimated.View>
+      </GestureDetector>
 
-      {/* Read-Only Day Lecture Log Bottom Sheet */}
+      {/* Interactive Day Lecture Log Bottom Sheet */}
       <DayLogSheet
         visible={isSheetOpen}
         dateStr={sheetDate}
@@ -579,6 +629,8 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
         holidays={holidays}
         todayDate={todayDate}
         onClose={() => setIsSheetOpen(false)}
+        onMarkSession={onMarkSession}
+        onBatchMarkDay={onBatchMarkDay}
       />
     </View>
   );
@@ -586,7 +638,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
   // --- WEEK VIEW ---
   const renderWeekView = () => {
     const weekDates = getWeekDates(currentWeekMonday);
-    const weekRangeLabel = `${weekDates[0]} — ${weekDates[6]}`;
+    const weekRangeLabel = formatWeekRangeLabel(weekDates[0], weekDates[6], todayDate);
 
     return (
       <View>
@@ -595,12 +647,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
           <TactileChevronButton onPress={prevWeek} accessibilityLabel="Previous week">
             <ChevronLeftIcon size={16} color={colors.textSecondary} strokeWidth={2.4} />
           </TactileChevronButton>
-          <Animated.View
-            style={{
-              opacity: weekFade,
-              transform: [{ translateX: weekTranslateX }],
-            }}
-          >
+          <Reanimated.View style={weekAnimStyle}>
             <Text
               style={[
                 styles.sfText,
@@ -610,7 +657,7 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
             >
               {weekRangeLabel}
             </Text>
-          </Animated.View>
+          </Reanimated.View>
           <TactileChevronButton onPress={nextWeek} accessibilityLabel="Next week">
             <ChevronRightIcon size={16} color={colors.textSecondary} strokeWidth={2.4} />
           </TactileChevronButton>
@@ -632,13 +679,9 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
           ))}
         </View>
 
-        {/* Coordinated Week Body Transition */}
-        <Animated.View
-          style={{
-            opacity: weekFade,
-            transform: [{ translateX: weekTranslateX }],
-          }}
-        >
+        {/* Coordinated Week Body Transition (Swipeable + Reanimated spring settle) */}
+        <GestureDetector gesture={weekPanGesture}>
+          <Reanimated.View style={weekAnimStyle}>
           {/* Weekday Date Strip */}
           <View className="flex-row mb-4">
             {weekDates.map((dateStr, idx) => {
@@ -704,11 +747,13 @@ export const CalendarCard: React.FC<CalendarCardProps> = ({
                       onSelectDate(dateStr);
                     }
                   }}
+                  onMarkSession={onMarkSession}
                 />
               );
             })}
           </View>
-        </Animated.View>
+          </Reanimated.View>
+        </GestureDetector>
       </View>
     );
   };
@@ -872,6 +917,7 @@ interface CollapsibleDayCardProps {
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   onSelect: () => void;
+  onMarkSession?: (session: Session, nextStatus: AttendanceStatus) => void;
 }
 
 const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
@@ -883,6 +929,7 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
   isCollapsed,
   onToggleCollapse,
   onSelect,
+  onMarkSession,
 }) => {
   const { colors, isDark } = useTheme();
   const shouldReduceMotion = useReducedMotion() ?? false;
@@ -1156,8 +1203,23 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
                   </Text>
                 </View>
 
-                {/* Right: Read-only Status Badge */}
-                <View>
+                {/* Right: Interactive Status Badge */}
+                <TouchableOpacity
+                  disabled={!onMarkSession}
+                  activeOpacity={0.72}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole={onMarkSession ? 'button' : undefined}
+                  accessibilityLabel={
+                    onMarkSession
+                      ? `${subName} is ${ses.status || 'unmarked'}. Tap to change status.`
+                      : undefined
+                  }
+                  onPress={() => {
+                    if (!onMarkSession) return;
+                    Haptics.selectionAsync();
+                    onMarkSession(ses, getNextStatus(ses.status));
+                  }}
+                >
                   {ses.status === 'present' ? (
                     <View
                       style={{
@@ -1234,7 +1296,7 @@ const CollapsibleDayCard: React.FC<CollapsibleDayCardProps> = ({
                       </Text>
                     </View>
                   )}
-                </View>
+                </TouchableOpacity>
               </View>
             );
           })}
