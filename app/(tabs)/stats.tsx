@@ -15,7 +15,9 @@ import { BySubjectBreakdownCard } from '../../src/components/BySubjectBreakdownC
 import { useTheme } from '../../src/utils/theme';
 import { Haptics } from '../../src/utils/haptics';
 import { fontFamilyNames } from '../../src/utils/typography';
+import { toast } from 'sonner-native';
 import { getTodayDateString } from '../../src/domain/attendance';
+import { AttendanceStatus, Session } from '../../src/types';
 import { CalendarPlusIcon, ChevronRightIcon, ZapIcon } from '../../src/components/icons';
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
@@ -159,10 +161,49 @@ export default function StatsScreen() {
     isPro,
     getSessionsForDate,
     getAllSubjectStats,
+    setSessionStatus,
+    batchMarkDay,
   } = useAttendanceStore();
 
   const statsList = getAllSubjectStats();
   const scrollBottomPadding = Math.max(insets.bottom, 16) + 70 + 24;
+
+  const handleMarkSession = (session: Session, nextStatus: AttendanceStatus) => {
+    let targetId = session.id;
+    let prevStatus = session.status;
+
+    if (targetId.startsWith('slot-')) {
+      const persisted = getSessionsForDate(session.date);
+      const match = persisted.find(
+        (s) =>
+          (session.slotId && s.slotId === session.slotId) ||
+          (s.subjectId === session.subjectId && s.startTime === session.startTime)
+      );
+      if (!match) return;
+      targetId = match.id;
+      prevStatus = match.status;
+    }
+
+    setSessionStatus(targetId, nextStatus);
+    const label = nextStatus
+      ? `Marked ${nextStatus.charAt(0).toUpperCase()}${nextStatus.slice(1)}`
+      : 'Cleared status';
+    toast.success(label, {
+      action: {
+        label: 'Undo',
+        onClick: () => setSessionStatus(targetId, prevStatus),
+      },
+    });
+  };
+
+  const handleBatchMarkDay = (dateStr: string) => {
+    const count = batchMarkDay(dateStr);
+    if (count > 0) {
+      toast.success(
+        count === 1 ? 'Class marked Present' : `All ${count} classes marked Present`
+      );
+    }
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -189,6 +230,8 @@ export default function StatsScreen() {
           viewMode={statsFilter}
           onViewModeChange={setStatsFilter}
           todayDate={getTodayDateString()}
+          onMarkSession={handleMarkSession}
+          onBatchMarkDay={handleBatchMarkDay}
         />
       </ScrollView>
     </View>

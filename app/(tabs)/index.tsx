@@ -95,12 +95,16 @@ export default function AttendanceScreen() {
   const { colors, isDark } = useTheme();
   const {
     subjects,
+    scheduleSlots,
+    sessions,
+    holidays,
     selectedDate,
     setSelectedDate,
     getPooledStats,
     getAllSubjectStats,
     getSessionsForDate,
     markSession,
+    setSessionStatus,
     batchMarkDay,
     toggleHoliday,
     isDateHoliday,
@@ -182,11 +186,15 @@ export default function AttendanceScreen() {
             {/* Hero Card */}
             <HeroAttendanceCard stats={activePooledStats} />
 
-            {/* Date Navigation Pill */}
+            {/* Interactive Week Strip with Status & Unmarked Dots */}
             <DatePillSelector
               selectedDate={selectedDate}
               todayDate={getTodayDateString()}
               onSelectDate={setSelectedDate}
+              sessions={sessions}
+              scheduleSlots={scheduleSlots}
+              subjects={subjects}
+              holidays={holidays}
             />
 
             {/* Holiday Banner if day is marked as Holiday */}
@@ -492,9 +500,12 @@ export default function AttendanceScreen() {
               bufferLabel={st?.statusLabel}
               bufferTier={bufferTier}
               onMark={(status) => {
+                const prevStatus = session.status;
+                const finalStatus = prevStatus === status ? null : status;
                 const isLastUnmarked =
                   !isHoliday &&
-                  session.status === null &&
+                  prevStatus === null &&
+                  finalStatus !== null &&
                   activeDaySessions.every(
                     (s) => s.id === session.id || s.status !== null
                   );
@@ -504,6 +515,21 @@ export default function AttendanceScreen() {
                     Haptics.NotificationFeedbackType.Success
                   );
                 }
+                const subjectName = activeSubjectMap.get(session.subjectId)?.name || 'Class';
+                const statusWord = finalStatus
+                  ? `${finalStatus.charAt(0).toUpperCase()}${finalStatus.slice(1)}`
+                  : 'Unmarked';
+                toast.success(
+                  finalStatus
+                    ? `${subjectName} marked ${statusWord}`
+                    : `${subjectName} unmarked`,
+                  {
+                    action: {
+                      label: 'Undo',
+                      onClick: () => setSessionStatus(session.id, prevStatus),
+                    },
+                  }
+                );
               }}
             />
           );
