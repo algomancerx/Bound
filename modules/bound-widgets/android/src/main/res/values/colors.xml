@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Mirrors lightPalette in src/utils/theme.ts -->
     <color name="widget_bg">#FFF3F3F5</color>
     <color name="widget_card_bg">#FFFBFBFD</color>
+    <color name="widget_border">#FFE3E3E8</color>
     <color name="widget_pill_bg">#FFE4E5EA</color>
     <color name="widget_pill_text">#FF111114</color>
-    <color name="widget_pill_emerald_bg">#240D8A33</color>
+    <color name="widget_pill_emerald_bg">#1F0D8A33</color>
     <color name="widget_pill_emerald_text">#FF0D8A33</color>
     <color name="widget_pill_amber_bg">#24B26A00</color>
     <color name="widget_pill_amber_text">#FFB26A00</color>
@@ -17,4 +19,6 @@
     <color name="widget_tier_safe">#FF0D8A33</color>
     <color name="widget_tier_warning">#FFB26A00</color>
     <color name="widget_tier_danger">#FFD1323A</color>
+    <color name="widget_status_present">#FF00BF63</color>
+    <color name="widget_status_absent">#FFD6336C</color>
 </resources>

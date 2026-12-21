@@ -3,7 +3,6 @@ package com.bound.attendance.widget
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -14,6 +13,8 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CoroutineScope
@@ -41,15 +42,19 @@ class BoundSubjectConfigActivity : Activity() {
             return
         }
 
-        val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+        val bgCanvas = ContextCompat.getColor(this, R.color.widget_bg)
+        val cardBg = ContextCompat.getColor(this, R.color.widget_card_bg)
+        val borderCol = ContextCompat.getColor(this, R.color.widget_border)
+        val textPrimary = ContextCompat.getColor(this, R.color.widget_text_primary)
+        val textMuted = ContextCompat.getColor(this, R.color.widget_text_muted)
+        val amberColor = ContextCompat.getColor(this, R.color.widget_tier_warning)
+        val safeColor = ContextCompat.getColor(this, R.color.widget_tier_safe)
+        val dangerColor = ContextCompat.getColor(this, R.color.widget_tier_danger)
+        val amberBg = ContextCompat.getColor(this, R.color.widget_pill_amber_bg)
 
-        val bgCanvas = if (isDark) Color.parseColor("#0F1014") else Color.parseColor("#F3F3F5")
-        val cardBg = if (isDark) Color.parseColor("#1B1C21") else Color.parseColor("#FBFBFD")
-        val borderCol = if (isDark) Color.parseColor("#2C2D34") else Color.parseColor("#E3E3E8")
-        val textPrimary = if (isDark) Color.parseColor("#F5F5F7") else Color.parseColor("#111114")
-        val textMuted = if (isDark) Color.parseColor("#A4A4B0") else Color.parseColor("#6E6E78")
-        val amberColor = if (isDark) Color.parseColor("#FFB020") else Color.parseColor("#B26A00")
+        val fontRegular = resolveFigtreeFont("figtree_regular", Typeface.DEFAULT)
+        val fontMedium = resolveFigtreeFont("figtree_medium", Typeface.DEFAULT)
+        val fontBold = resolveFigtreeFont("figtree_bold", Typeface.DEFAULT_BOLD)
 
         val density = resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).roundToInt()
@@ -69,12 +74,13 @@ class BoundSubjectConfigActivity : Activity() {
             text = "Pin Subject Widget"
             textSize = 24f
             setTextColor(textPrimary)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = fontBold
         }
         val subtitleView = TextView(this).apply {
             text = "Choose a subject to track, or auto-pin your lowest attendance course."
             textSize = 14f
             setTextColor(textMuted)
+            typeface = fontRegular
             setPadding(0, dp(4), 0, dp(18))
         }
         root.addView(titleView)
@@ -107,7 +113,7 @@ class BoundSubjectConfigActivity : Activity() {
         val isAutoSelected = currentSelection == WidgetStorage.AUTO_SUBJECT_ID
         val autoCard = buildSelectionRow(
             badgeText = "⚡",
-            badgeBgColor = Color.argb(40, 255, 176, 32),
+            badgeBgColor = amberBg,
             badgeTextColor = amberColor,
             title = "Auto: Lowest Subject",
             subtitle = autoSubtitle,
@@ -118,6 +124,8 @@ class BoundSubjectConfigActivity : Activity() {
             borderCol = if (isAutoSelected) amberColor else borderCol,
             textPrimary = textPrimary,
             textMuted = textMuted,
+            fontBold = fontBold,
+            fontMedium = fontMedium,
             dp = ::dp
         )
         autoCard.setOnClickListener {
@@ -140,12 +148,12 @@ class BoundSubjectConfigActivity : Activity() {
                 val subColor = try {
                     Color.parseColor(sub.subjectColor)
                 } catch (_: Exception) {
-                    Color.parseColor("#3DDC84")
+                    safeColor
                 }
                 val tierColor = when (sub.tier) {
-                    "danger" -> if (isDark) Color.parseColor("#FF6B72") else Color.parseColor("#D1323A")
+                    "danger" -> dangerColor
                     "warning" -> amberColor
-                    "safe" -> if (isDark) Color.parseColor("#3DDC84") else Color.parseColor("#0D8A33")
+                    "safe" -> safeColor
                     else -> textMuted
                 }
                 val pctStr = if (sub.totalHeld == 0) "—%" else "${sub.percentage.roundToInt()}%"
@@ -164,6 +172,8 @@ class BoundSubjectConfigActivity : Activity() {
                     borderCol = if (isSelected) subColor else borderCol,
                     textPrimary = textPrimary,
                     textMuted = textMuted,
+                    fontBold = fontBold,
+                    fontMedium = fontMedium,
                     dp = ::dp
                 )
                 row.setOnClickListener {
@@ -191,6 +201,8 @@ class BoundSubjectConfigActivity : Activity() {
         borderCol: Int,
         textPrimary: Int,
         textMuted: Int,
+        fontBold: Typeface,
+        fontMedium: Typeface,
         dp: (Int) -> Int
     ): LinearLayout {
         val card = LinearLayout(this).apply {
@@ -215,7 +227,7 @@ class BoundSubjectConfigActivity : Activity() {
             text = badgeText
             textSize = 13f
             setTextColor(badgeTextColor)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = fontBold
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -238,7 +250,7 @@ class BoundSubjectConfigActivity : Activity() {
             text = title
             textSize = 15f
             setTextColor(textPrimary)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = fontBold
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -246,6 +258,7 @@ class BoundSubjectConfigActivity : Activity() {
             text = subtitle
             textSize = 12f
             setTextColor(textMuted)
+            typeface = fontMedium
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -256,13 +269,24 @@ class BoundSubjectConfigActivity : Activity() {
             text = trailingText
             textSize = 14f
             setTextColor(trailingColor)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = fontBold
+            fontFeatureSettings = "tnum"
         }
 
         card.addView(iconTile)
         card.addView(textCol)
         card.addView(trailingTv)
         return card
+    }
+
+    private fun resolveFigtreeFont(name: String, fallback: Typeface): Typeface {
+        val resId = resources.getIdentifier(name, "font", packageName)
+        if (resId == 0) return fallback
+        return try {
+            ResourcesCompat.getFont(this, resId) ?: fallback
+        } catch (_: Exception) {
+            fallback
+        }
     }
 
     private fun confirmSelection(subjectIdOrAuto: String) {
