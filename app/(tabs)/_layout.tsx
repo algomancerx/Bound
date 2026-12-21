@@ -1,6 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
-import { Slot, usePathname } from 'expo-router';
+import { Tabs, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FloatingBottomNav } from '../../src/components/FloatingBottomNav';
 import { TopHeader } from '../../src/components/TopHeader';
@@ -27,9 +27,20 @@ export default function TabsLayout() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }} edges={['top']}>
       <TopHeader title={headerTitle} showLogo={showLogo} />
       <View style={{ flex: 1 }}>
-        <Slot />
+        <Tabs
+          tabBar={(props) => <FloatingBottomNav {...props} />}
+          screenOptions={{
+            headerShown: false,
+            lazy: true,
+            animation: 'none',
+            sceneStyle: { backgroundColor: colors.canvas },
+          }}
+        >
+          <Tabs.Screen name="index" options={{ title: 'Home' }} />
+          <Tabs.Screen name="subjects" options={{ title: 'Subjects' }} />
+          <Tabs.Screen name="stats" options={{ title: 'Stats' }} />
+        </Tabs>
       </View>
-      <FloatingBottomNav />
     </SafeAreaView>
   );
 }

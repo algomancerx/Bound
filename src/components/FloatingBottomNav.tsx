@@ -7,6 +7,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
+import type { BottomTabBarProps } from 'expo-router/build/layouts/Tabs';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -97,17 +98,27 @@ const NavTabItem: React.FC<NavTabItemProps> = ({
   );
 };
 
-export const FloatingBottomNav: React.FC = () => {
+export const FloatingBottomNav: React.FC<Partial<BottomTabBarProps>> = ({
+  state,
+  emitter,
+  navigateToTab,
+}) => {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const shouldReduceMotion = useReducedMotion() ?? false;
 
-  const isHome =
-    pathname === '/' || pathname === '/(tabs)' || pathname === '/(tabs)/index';
-  const isSubjects = pathname.includes('/subjects');
-  const isStats = pathname.includes('/stats');
+  const activeRouteName = state ? state.routes[state.index]?.name : undefined;
+  const isSubjects = activeRouteName
+    ? activeRouteName === 'subjects'
+    : pathname.includes('/subjects');
+  const isStats = activeRouteName
+    ? activeRouteName === 'stats'
+    : pathname.includes('/stats');
+  const isHome = activeRouteName
+    ? activeRouteName === 'index'
+    : !isSubjects && !isStats;
   const activeIndex = isHome ? 0 : isSubjects ? 1 : 2;
 
   const pillX = useSharedValue(activeIndex * TAB_STEP);
@@ -127,9 +138,24 @@ export const FloatingBottomNav: React.FC = () => {
 
   const bottomOffset = Math.max(insets.bottom, 16);
 
-  const handleNavigate = (path: any) => {
+  const handleNavigate = (routeName: 'index' | 'subjects' | 'stats', fallbackPath: string) => {
     Haptics.selectionAsync();
-    router.replace(path);
+    if (state && emitter && navigateToTab) {
+      const targetRoute = state.routes.find((r) => r.name === routeName);
+      if (targetRoute) {
+        const isFocused = state.routes[state.index]?.key === targetRoute.key;
+        const event = emitter.emit({
+          type: 'tabPress',
+          target: targetRoute.key,
+          canPreventDefault: true,
+        });
+        if (!isFocused && !event.defaultPrevented) {
+          navigateToTab(targetRoute.key);
+        }
+        return;
+      }
+    }
+    router.replace(fallbackPath as any);
   };
 
   return (
@@ -186,7 +212,7 @@ export const FloatingBottomNav: React.FC = () => {
             <NavTabItem
               label="Home"
               isActive={isHome}
-              onPress={() => handleNavigate('/(tabs)')}
+              onPress={() => handleNavigate('index', '/(tabs)')}
               activeTextColor={colors.navActiveText}
               inactiveTextColor={colors.navInactiveText}
               iconColor={isHome ? colors.navActiveIcon : colors.navInactiveIcon}
@@ -200,7 +226,7 @@ export const FloatingBottomNav: React.FC = () => {
             <NavTabItem
               label="Subjects"
               isActive={isSubjects}
-              onPress={() => handleNavigate('/(tabs)/subjects')}
+              onPress={() => handleNavigate('subjects', '/(tabs)/subjects')}
               activeTextColor={colors.navActiveText}
               inactiveTextColor={colors.navInactiveText}
               iconColor={isSubjects ? colors.navActiveIcon : colors.navInactiveIcon}
@@ -214,7 +240,7 @@ export const FloatingBottomNav: React.FC = () => {
             <NavTabItem
               label="Stats"
               isActive={isStats}
-              onPress={() => handleNavigate('/(tabs)/stats')}
+              onPress={() => handleNavigate('stats', '/(tabs)/stats')}
               activeTextColor={colors.navActiveText}
               inactiveTextColor={colors.navInactiveText}
               iconColor={isStats ? colors.navActiveIcon : colors.navInactiveIcon}
