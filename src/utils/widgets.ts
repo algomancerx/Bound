@@ -31,20 +31,26 @@ export function buildWidgetSnapshot(
   settings: Settings,
   isProUser: boolean = true
 ): BoundWidgetSnapshot {
-  const todayStr = getTodayDateString();
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
   const holidaysSet = new Set(holidays.map((h) => h.date));
   const todayHoliday = holidays.find((h) => h.date === todayStr);
 
   const subjectStatsMap = new Map<string, SubjectStats>();
-  const activeSubjects = subjects.filter((s) => !s.archivedAt);
+  const subjectCategoryMap = new Map<string, string>();
   const subjectMap = new Map<string, Subject>();
   const subjectItems: BoundWidgetSubjectItem[] = [];
 
-  for (const sub of activeSubjects) {
+  for (let i = 0; i < subjects.length; i++) {
+    const sub = subjects[i];
+    if (sub.archivedAt) continue;
     subjectMap.set(sub.id, sub);
     const stats = computeSubjectStats(sub, sessions, holidaysSet, settings.globalTargetPct);
     subjectStatsMap.set(sub.id, stats);
     const categoryKey = detectSubjectCategory(sub.name, sub.code).key;
+    subjectCategoryMap.set(sub.id, categoryKey);
 
     let tier: BoundWidgetSubjectItem['tier'] = 'safe';
     if (stats.totalHeld === 0) {
@@ -86,22 +92,25 @@ export function buildWidgetSnapshot(
       return (a.startTime || '').localeCompare(b.startTime || '');
     });
 
-  const unmarkedCount = todaySessions.filter((s) => s.status === null).length;
+  let unmarkedCount = 0;
+  for (let i = 0; i < todaySessions.length; i++) {
+    if (todaySessions[i].status === null) unmarkedCount++;
+  }
 
-  const now = new Date();
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const formattedDate = `${days[now.getDay()]}, ${months[now.getMonth()]} ${now.getDate()}`;
 
   const sessionItems: BoundWidgetSessionItem[] = [];
 
-  for (const session of todaySessions) {
+  for (let i = 0; i < todaySessions.length; i++) {
+    const session = todaySessions[i];
     const sub = subjectMap.get(session.subjectId);
     if (!sub) continue;
 
     const stats = subjectStatsMap.get(session.subjectId);
     const pct = stats?.percentage ?? 0;
-    const categoryKey = detectSubjectCategory(sub.name, sub.code).key;
+    const categoryKey = subjectCategoryMap.get(session.subjectId) || 'general';
 
     let statusColor = '#3DDC84'; // Safe
     if (stats?.isBelow) {
