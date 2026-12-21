@@ -11,15 +11,12 @@ export function computeSubjectStats(
 ): SubjectStats {
   const effectiveTarget = subject.targetPct ?? globalTarget;
 
-  // Filter sessions for this subject, excluding holidays
-  const subjectSessions = sessions.filter(
-    (s) => s.subjectId === subject.id && !holidaysSet.has(s.date)
-  );
-
   let presentCount = 0;
   let absentCount = 0;
 
-  for (const s of subjectSessions) {
+  for (let i = 0; i < sessions.length; i++) {
+    const s = sessions[i];
+    if (s.subjectId !== subject.id || holidaysSet.has(s.date)) continue;
     if (s.status === 'present') {
       presentCount++;
     } else if (s.status === 'absent') {
@@ -252,43 +249,140 @@ export function generateUUID(): string {
   });
 }
 
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const SHORT_MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+export const WEEKDAY_INITIALS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const TWO_DIGITS: string[] = Array.from({ length: 100 }, (_, i) =>
+  i < 10 ? `0${i}` : `${i}`
+);
+
+/**
+ * Converts a YYYY-MM-DD date string to days since 1970-01-01 using Howard Hinnant's civil-date algorithm.
+ */
+export function dateStringToEpochDays(dateStr: string): number {
+  let y: number;
+  let m: number;
+  let d: number;
+  if (dateStr.length === 10 && dateStr.charCodeAt(4) === 45 && dateStr.charCodeAt(7) === 45) {
+    y =
+      (dateStr.charCodeAt(0) - 48) * 1000 +
+      (dateStr.charCodeAt(1) - 48) * 100 +
+      (dateStr.charCodeAt(2) - 48) * 10 +
+      (dateStr.charCodeAt(3) - 48);
+    m = (dateStr.charCodeAt(5) - 48) * 10 + (dateStr.charCodeAt(6) - 48);
+    d = (dateStr.charCodeAt(8) - 48) * 10 + (dateStr.charCodeAt(9) - 48);
+  } else {
+    const parts = dateStr.split('-').map(Number);
+    y = parts[0];
+    m = parts[1];
+    d = parts[2];
+  }
+  const yr = y - (m <= 2 ? 1 : 0);
+  const era = Math.floor(yr / 400);
+  const yoe = yr - era * 400;
+  const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
+/**
+ * Converts epoch days since 1970-01-01 back to [year, month (1-12), day (1-31)].
+ */
+export function epochDaysToCivil(z: number): [number, number, number] {
+  const zz = z + 719468;
+  const era = Math.floor(zz / 146097);
+  const doe = zz - era * 146097;
+  const yoe = Math.floor(
+    (doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365
+  );
+  const y = yoe + era * 400;
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const m = mp + (mp < 10 ? 3 : -9);
+  return [y + (m <= 2 ? 1 : 0), m, d];
+}
+
+/**
+ * Formats epoch days since 1970-01-01 as YYYY-MM-DD without Date allocation.
+ */
+export function epochDaysToDateString(z: number): string {
+  const [y, m, d] = epochDaysToCivil(z);
+  return `${y}-${TWO_DIGITS[m] ?? String(m).padStart(2, '0')}-${TWO_DIGITS[d] ?? String(d).padStart(2, '0')}`;
+}
+
+/**
+ * Returns weekday index (0 = Sun, 1 = Mon ... 6 = Sat) from epoch days since 1970-01-01.
+ */
+export function weekdayFromEpochDays(z: number): number {
+  return ((z + 4) % 7 + 7) % 7;
+}
+
 /**
  * Returns Monday (YYYY-MM-DD) of the week containing dateStr (ISO-8601 Monday-start)
  */
 export function getMondayOfDate(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d));
-  const day = date.getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+  const z = dateStringToEpochDays(dateStr);
+  const day = weekdayFromEpochDays(z); // 0=Sun, 1=Mon, ..., 6=Sat
   const diff = day === 0 ? -6 : 1 - day;
-  const monday = new Date(Date.UTC(y, m - 1, d + diff));
-  return monday.toISOString().slice(0, 10);
+  return epochDaysToDateString(z + diff);
 }
 
 /**
  * Returns array of 7 consecutive dates (YYYY-MM-DD) from Monday to Sunday
  */
 export function getWeekDates(mondayStr: string): string[] {
-  const [y, m, d] = mondayStr.split('-').map(Number);
-  const dates: string[] = [];
+  const z0 = dateStringToEpochDays(mondayStr);
+  const dates: string[] = new Array(7);
   for (let i = 0; i < 7; i++) {
-    const dt = new Date(Date.UTC(y, m - 1, d + i));
-    dates.push(dt.toISOString().slice(0, 10));
+    dates[i] = epochDaysToDateString(z0 + i);
   }
   return dates;
+}
+
+/**
+ * Formats a Monday-to-Sunday date range compactly:
+ * - Same month & reference year: "Dec 23 – 29"
+ * - Same month & different year: "Jan 4 – 10, 2027"
+ * - Cross-month & reference year: "Dec 28 – Jan 3"
+ * - Cross-year: "Dec 28 '26 – Jan 3 '27"
+ */
+export function formatWeekRangeLabel(
+  startStr: string,
+  endStr: string,
+  referenceDateStr?: string
+): string {
+  const [sy, sm, sd] = epochDaysToCivil(dateStringToEpochDays(startStr));
+  const [ey, em, ed] = epochDaysToCivil(dateStringToEpochDays(endStr));
+  const refYear = referenceDateStr
+    ? epochDaysToCivil(dateStringToEpochDays(referenceDateStr))[0]
+    : sy;
+  if (sy === ey && sm === em) {
+    return sy === refYear
+      ? `${SHORT_MONTHS[sm - 1]} ${sd} – ${ed}`
+      : `${SHORT_MONTHS[sm - 1]} ${sd} – ${ed}, ${sy}`;
+  }
+  if (sy === ey) {
+    return sy === refYear
+      ? `${SHORT_MONTHS[sm - 1]} ${sd} – ${SHORT_MONTHS[em - 1]} ${ed}`
+      : `${SHORT_MONTHS[sm - 1]} ${sd} – ${SHORT_MONTHS[em - 1]} ${ed}, ${sy}`;
+  }
+  const sShortYear = `'${String(sy).slice(-2)}`;
+  const eShortYear = `'${String(ey).slice(-2)}`;
+  return `${SHORT_MONTHS[sm - 1]} ${sd} ${sShortYear} – ${SHORT_MONTHS[em - 1]} ${ed} ${eShortYear}`;
 }
 
 /**
  * Formats YYYY-MM-DD as "Tue, Nov 3, 2026"
  */
 export function formatCardDate(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d));
-  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-  ];
-  return `${days[date.getUTCDay()]}, ${months[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}`;
+  const z = dateStringToEpochDays(dateStr);
+  const [y, m, d] = epochDaysToCivil(z);
+  const wd = weekdayFromEpochDays(z);
+  return `${SHORT_DAYS[wd]}, ${SHORT_MONTHS[m - 1]} ${d}, ${y}`;
 }
 
 /**
@@ -335,5 +429,4 @@ export function formatTimeRange12h(
   if (!startTime) return formatTime12h(endTime);
   return `${formatTime12h(startTime)}${separator}${formatTime12h(endTime)}`;
 }
-
 
