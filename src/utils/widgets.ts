@@ -10,6 +10,7 @@ import type {
   BoundWidgetSnapshot,
   BoundWidgetSessionItem,
   BoundWidgetSubjectItem,
+  BoundWidgetDaySnapshot,
   PendingWidgetAction,
 } from '../../modules/bound-widgets/index.ts';
 import type { Subject, Session, Holiday, Settings, SubjectStats } from '../types/index.ts';
@@ -82,67 +83,104 @@ export function buildWidgetSnapshot(
     settings.globalTargetPct
   );
 
-  // Filter today's sessions: unmarked classes first, marked classes below, chronological within each group
-  const todaySessions = sessions
-    .filter((s) => s.date === todayStr)
-    .sort((a, b) => {
-      const aMarked = a.status !== null ? 1 : 0;
-      const bMarked = b.status !== null ? 1 : 0;
-      if (aMarked !== bMarked) return aMarked - bMarked;
-      return (a.startTime || '').localeCompare(b.startTime || '');
-    });
+  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  let unmarkedCount = 0;
-  for (let i = 0; i < todaySessions.length; i++) {
-    if (todaySessions[i].status === null) unmarkedCount++;
-  }
+  const buildDayItems = (targetDate: Date): {
+    dateStr: string;
+    formattedDate: string;
+    isHoliday: boolean;
+    holidayLabel: string | null;
+    sessionItems: BoundWidgetSessionItem[];
+    unmarkedCount: number;
+  } => {
+    const dateStr = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(targetDate.getDate()).padStart(2, '0')}`;
+    const holidayForDay = holidays.find((h) => h.date === dateStr);
+    const daySessions = sessions
+      .filter((s) => s.date === dateStr)
+      .sort((a, b) => {
+        const aMarked = a.status !== null ? 1 : 0;
+        const bMarked = b.status !== null ? 1 : 0;
+        if (aMarked !== bMarked) return aMarked - bMarked;
+        return (a.startTime || '').localeCompare(b.startTime || '');
+      });
 
-  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const formattedDate = `${days[now.getDay()]}, ${months[now.getMonth()]} ${now.getDate()}`;
+    let dayUnmarked = 0;
+    const items: BoundWidgetSessionItem[] = [];
+    for (let i = 0; i < daySessions.length; i++) {
+      const session = daySessions[i];
+      if (session.status === null) dayUnmarked++;
+      const sub = subjectMap.get(session.subjectId);
+      if (!sub) continue;
 
-  const sessionItems: BoundWidgetSessionItem[] = [];
+      const stats = subjectStatsMap.get(session.subjectId);
+      const pct = stats?.percentage ?? 0;
+      const categoryKey = subjectCategoryMap.get(session.subjectId) || 'general';
 
-  for (let i = 0; i < todaySessions.length; i++) {
-    const session = todaySessions[i];
-    const sub = subjectMap.get(session.subjectId);
-    if (!sub) continue;
+      let statusColor = '#3DDC84'; // Safe
+      if (stats?.isBelow) {
+        statusColor = '#FF6B72'; // Danger
+      } else if (stats?.isClose) {
+        statusColor = '#FFB020'; // Warning
+      }
 
-    const stats = subjectStatsMap.get(session.subjectId);
-    const pct = stats?.percentage ?? 0;
-    const categoryKey = subjectCategoryMap.get(session.subjectId) || 'general';
-
-    let statusColor = '#3DDC84'; // Safe
-    if (stats?.isBelow) {
-      statusColor = '#FF6B72'; // Danger
-    } else if (stats?.isClose) {
-      statusColor = '#FFB020'; // Warning
+      items.push({
+        sessionId: session.id,
+        subjectId: session.subjectId,
+        subjectName: sub.name,
+        subjectCode: sub.code || sub.name,
+        subjectColor: sub.color || '#3DDC84',
+        subjectCategory: categoryKey,
+        startTime: formatTime12h(session.startTime),
+        endTime: formatTime12h(session.endTime),
+        status: session.status,
+        percentage: pct,
+        statusColor,
+        statusLabel: stats?.statusLabel || 'Can miss 0',
+      });
     }
 
-    sessionItems.push({
-      sessionId: session.id,
-      subjectId: session.subjectId,
-      subjectName: sub.name,
-      subjectCode: sub.code || sub.name,
-      subjectColor: sub.color || '#3DDC84',
-      subjectCategory: categoryKey,
-      startTime: formatTime12h(session.startTime),
-      endTime: formatTime12h(session.endTime),
-      status: session.status,
-      percentage: pct,
-      statusColor,
-      statusLabel: stats?.statusLabel || 'Can miss 0',
-    });
+    return {
+      dateStr,
+      formattedDate: `${dayNames[targetDate.getDay()]}, ${monthNames[targetDate.getMonth()]} ${targetDate.getDate()}`,
+      isHoliday: Boolean(holidayForDay),
+      holidayLabel: holidayForDay?.label || null,
+      sessionItems: items,
+      unmarkedCount: dayUnmarked,
+    };
+  };
+
+  // Precompute 7-day rolling schedule (today + next 6 days) so the widget rolls over at midnight without opening the app
+  const rollingDays: Record<string, BoundWidgetDaySnapshot> = {};
+  const todayBundle = buildDayItems(now);
+  rollingDays[todayBundle.dateStr] = {
+    formattedDate: todayBundle.formattedDate,
+    isHoliday: todayBundle.isHoliday,
+    holidayLabel: todayBundle.holidayLabel,
+    sessions: todayBundle.sessionItems,
+  };
+  for (let offset = 1; offset < 7; offset++) {
+    const nextDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    const dayBundle = buildDayItems(nextDate);
+    rollingDays[dayBundle.dateStr] = {
+      formattedDate: dayBundle.formattedDate,
+      isHoliday: dayBundle.isHoliday,
+      holidayLabel: dayBundle.holidayLabel,
+      sessions: dayBundle.sessionItems,
+    };
   }
 
   return {
     isPro: isProUser,
-    date: todayStr,
-    formattedDate,
-    unmarkedCount,
-    totalSessions: todaySessions.length,
-    isHoliday: Boolean(todayHoliday),
-    holidayLabel: todayHoliday?.label || null,
+    date: todayBundle.dateStr,
+    formattedDate: todayBundle.formattedDate,
+    unmarkedCount: todayBundle.unmarkedCount,
+    totalSessions: todayBundle.sessionItems.length,
+    isHoliday: todayBundle.isHoliday,
+    holidayLabel: todayBundle.holidayLabel,
     overallPercentage: pooled.pooledPercentage,
     overallStatus:
       pooled.statusTier === 'danger'
@@ -151,8 +189,9 @@ export function buildWidgetSnapshot(
         ? 'close'
         : 'safe',
     targetPercentage: settings.globalTargetPct,
-    sessions: sessionItems,
+    sessions: todayBundle.sessionItems,
     subjects: subjectItems,
+    days: rollingDays,
   };
 }
 

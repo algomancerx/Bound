@@ -1,5 +1,6 @@
 package com.bound.attendance.widget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -11,6 +12,7 @@ import android.os.Build
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
+import java.util.Calendar
 
 class BoundTodayWidgetReceiver : AppWidgetProvider() {
 
@@ -27,11 +29,13 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
+            ACTION_MIDNIGHT_REFRESH,
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                scheduleMidnightRefresh(context)
                 updateAllWidgets(context)
             }
         }
@@ -39,6 +43,7 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
 
     companion object {
         private const val TAG = "BoundWidget"
+        const val ACTION_MIDNIGHT_REFRESH = "com.bound.attendance.widget.ACTION_MIDNIGHT_REFRESH"
         const val ACTION_MARK_SESSION = "com.bound.attendance.widget.ACTION_MARK_SESSION"
         const val ACTION_BATCH_MARK = "com.bound.attendance.widget.ACTION_BATCH_MARK"
         const val ACTION_OPEN_STATS = "com.bound.attendance.widget.ACTION_OPEN_STATS"
@@ -46,8 +51,36 @@ class BoundTodayWidgetReceiver : AppWidgetProvider() {
         const val EXTRA_TARGET_STATUS = "target_status"
         const val EXTRA_SUBJECT_ID = "subject_id"
 
+        fun scheduleMidnightRefresh(context: Context) {
+            try {
+                val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+                val nextMidnight = Calendar.getInstance().apply {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 5)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+
+                val intent = Intent(context, BoundTodayWidgetReceiver::class.java).apply {
+                    setPackage(context.packageName)
+                    action = ACTION_MIDNIGHT_REFRESH
+                }
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    9001,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMidnight, pi)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to schedule midnight widget refresh", e)
+            }
+        }
+
         fun updateAllWidgets(context: Context, snapshotOverride: WidgetSnapshot? = null) {
             try {
+                scheduleMidnightRefresh(context)
                 val appWidgetManager = AppWidgetManager.getInstance(context)
                 val component = ComponentName(context, BoundTodayWidgetReceiver::class.java)
                 val appWidgetIds = appWidgetManager.getAppWidgetIds(component)

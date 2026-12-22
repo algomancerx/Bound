@@ -39,6 +39,13 @@ export interface BoundWidgetSubjectItem {
   statusLabel: string;
 }
 
+export interface BoundWidgetDaySnapshot {
+  formattedDate: string;
+  isHoliday: boolean;
+  holidayLabel?: string | null;
+  sessions: BoundWidgetSessionItem[];
+}
+
 export interface BoundWidgetSnapshot {
   isPro: boolean;
   date: string;
@@ -52,6 +59,7 @@ export interface BoundWidgetSnapshot {
   targetPercentage: number;
   sessions: BoundWidgetSessionItem[];
   subjects: BoundWidgetSubjectItem[];
+  days?: Record<string, BoundWidgetDaySnapshot>;
 }
 
 export function updateWidgetSnapshot(snapshot: BoundWidgetSnapshot): boolean {

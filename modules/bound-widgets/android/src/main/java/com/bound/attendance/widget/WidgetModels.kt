@@ -58,7 +58,8 @@ data class WidgetSnapshot(
     val overallStatus: String, // "safe", "close", "below"
     val targetPercentage: Double,
     val sessions: List<WidgetSessionItem>,
-    val subjects: List<WidgetSubjectItem> = emptyList()
+    val subjects: List<WidgetSubjectItem> = emptyList(),
+    val daysJson: String? = null
 )
 
 data class PendingSessionWrite(
@@ -199,17 +200,47 @@ object WidgetStorage {
         getPrefs(context).edit().putString(KEY_SNAPSHOT, jsonStr).commit()
     }
 
+    private fun parseSessionList(sessionsArray: JSONArray): List<WidgetSessionItem> {
+        val sessionList = mutableListOf<WidgetSessionItem>()
+        for (i in 0 until sessionsArray.length()) {
+            val s = sessionsArray.optJSONObject(i) ?: continue
+            val sessionId = s.optString("sessionId", "")
+            val subjectId = s.optString("subjectId", "")
+            val subjectName = s.optString("subjectName", "")
+            if (sessionId.isBlank() || subjectId.isBlank() || subjectName.isBlank()) continue
+            val rawPct = s.optDouble("percentage", 0.0)
+            val safePct = if (rawPct.isFinite() && rawPct >= 0.0) rawPct else 0.0
+            sessionList.add(
+                WidgetSessionItem(
+                    sessionId = sessionId,
+                    subjectId = subjectId,
+                    subjectName = subjectName,
+                    subjectCode = s.optString("subjectCode", subjectName).ifBlank { subjectName },
+                    subjectColor = s.optString("subjectColor", "#3DDC84").ifBlank { "#3DDC84" },
+                    subjectCategory = s.optString("subjectCategory", "general").ifBlank { "general" },
+                    startTime = s.optString("startTime", "09:00").ifBlank { "09:00" },
+                    endTime = s.optString("endTime", "10:00").ifBlank { "10:00" },
+                    status = if (s.isNull("status")) null else s.optString("status", "").ifBlank { null },
+                    percentage = safePct,
+                    statusColor = s.optString("statusColor", "#3DDC84").ifBlank { "#3DDC84" },
+                    statusLabel = s.optString("statusLabel", "Can miss 0").ifBlank { "Can miss 0" }
+                )
+            )
+        }
+        return sessionList
+    }
+
     fun getSnapshot(context: Context): WidgetSnapshot? {
         val jsonStr = getPrefs(context).getString(KEY_SNAPSHOT, null) ?: return null
         return try {
             val root = JSONObject(jsonStr)
             val isPro = isPro(context)
-            val date = root.optString("date", "")
-            val formattedDate = root.optString("formattedDate", "Today")
-            val unmarkedCount = root.optInt("unmarkedCount", 0)
-            val totalSessions = root.optInt("totalSessions", 0)
-            val isHoliday = root.optBoolean("isHoliday", false)
-            val holidayLabel = if (root.has("holidayLabel") && !root.isNull("holidayLabel")) {
+            var date = root.optString("date", "")
+            var formattedDate = root.optString("formattedDate", "Today")
+            var unmarkedCount = root.optInt("unmarkedCount", 0)
+            var totalSessions = root.optInt("totalSessions", 0)
+            var isHoliday = root.optBoolean("isHoliday", false)
+            var holidayLabel = if (root.has("holidayLabel") && !root.isNull("holidayLabel")) {
                 root.optString("holidayLabel")
             } else {
                 null
@@ -218,32 +249,26 @@ object WidgetStorage {
             val overallStatus = root.optString("overallStatus", "safe")
             val targetPercentage = root.optDouble("targetPercentage", 75.0)
 
-            val sessionsArray = root.optJSONArray("sessions") ?: JSONArray()
-            val sessionList = mutableListOf<WidgetSessionItem>()
-            for (i in 0 until sessionsArray.length()) {
-                val s = sessionsArray.optJSONObject(i) ?: continue
-                val sessionId = s.optString("sessionId", "")
-                val subjectId = s.optString("subjectId", "")
-                val subjectName = s.optString("subjectName", "")
-                if (sessionId.isBlank() || subjectId.isBlank() || subjectName.isBlank()) continue
-                val rawPct = s.optDouble("percentage", 0.0)
-                val safePct = if (rawPct.isFinite() && rawPct >= 0.0) rawPct else 0.0
-                sessionList.add(
-                    WidgetSessionItem(
-                        sessionId = sessionId,
-                        subjectId = subjectId,
-                        subjectName = subjectName,
-                        subjectCode = s.optString("subjectCode", subjectName).ifBlank { subjectName },
-                        subjectColor = s.optString("subjectColor", "#3DDC84").ifBlank { "#3DDC84" },
-                        subjectCategory = s.optString("subjectCategory", "general").ifBlank { "general" },
-                        startTime = s.optString("startTime", "09:00").ifBlank { "09:00" },
-                        endTime = s.optString("endTime", "10:00").ifBlank { "10:00" },
-                        status = if (s.isNull("status")) null else s.optString("status", "").ifBlank { null },
-                        percentage = safePct,
-                        statusColor = s.optString("statusColor", "#3DDC84").ifBlank { "#3DDC84" },
-                        statusLabel = s.optString("statusLabel", "Can miss 0").ifBlank { "Can miss 0" }
-                    )
-                )
+            var sessionList = parseSessionList(root.optJSONArray("sessions") ?: JSONArray())
+            val daysObj = root.optJSONObject("days")
+            val todayStr = todayDateString()
+
+            // Automatic midnight rollover: promote today's schedule from the 7-day rolling map
+            if (date != todayStr && daysObj != null) {
+                val rolledDay = daysObj.optJSONObject(todayStr)
+                if (rolledDay != null) {
+                    date = todayStr
+                    formattedDate = rolledDay.optString("formattedDate", "Today")
+                    isHoliday = rolledDay.optBoolean("isHoliday", false)
+                    holidayLabel = if (rolledDay.has("holidayLabel") && !rolledDay.isNull("holidayLabel")) {
+                        rolledDay.optString("holidayLabel")
+                    } else {
+                        null
+                    }
+                    sessionList = parseSessionList(rolledDay.optJSONArray("sessions") ?: JSONArray())
+                    totalSessions = sessionList.size
+                    unmarkedCount = sessionList.count { it.status == null }
+                }
             }
 
             val subjectsArray = root.optJSONArray("subjects") ?: JSONArray()
@@ -285,7 +310,8 @@ object WidgetStorage {
                 overallStatus = overallStatus,
                 targetPercentage = targetPercentage,
                 sessions = sessionList,
-                subjects = subjectList
+                subjects = subjectList,
+                daysJson = daysObj?.toString()
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse widget snapshot JSON", e)
@@ -344,6 +370,12 @@ object WidgetStorage {
                 })
             }
             put("subjects", subjectsArr)
+            if (!snapshot.daysJson.isNullOrBlank()) {
+                try {
+                    put("days", JSONObject(snapshot.daysJson))
+                } catch (_: Exception) {
+                }
+            }
         }
         return rootJson.toString()
     }

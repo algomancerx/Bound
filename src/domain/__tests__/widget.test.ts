@@ -274,3 +274,13 @@ test('buildWidgetSnapshot handles 30+ sessions, unknown category fallback, and d
     }
   }
 });
+
+test('buildWidgetSnapshot includes a 7-day rolling schedule map for automatic midnight rollover', () => {
+  const todayStr = getLocalTodayStr();
+  const snapshot = buildWidgetSnapshot([], [], [], baseSettings, true);
+  assert.ok(snapshot.days, 'Expected snapshot.days to be defined');
+  assert.equal(Object.keys(snapshot.days).length, 7);
+  assert.ok(snapshot.days[todayStr], `Expected snapshot.days to contain today (${todayStr})`);
+  assert.equal(snapshot.days[todayStr].formattedDate, snapshot.formattedDate);
+  assert.equal(snapshot.days[todayStr].isHoliday, snapshot.isHoliday);
+});
