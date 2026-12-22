@@ -312,7 +312,7 @@ export default function SubjectDetailStatsScreen() {
           <TouchableOpacity
             activeOpacity={0.7}
             accessibilityRole="button"
-            accessibilityLabel="Back to all stats"
+            accessibilityLabel="Go back"
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             onPress={() => {
               Haptics.selectionAsync();
@@ -332,7 +332,7 @@ export default function SubjectDetailStatsScreen() {
               ]}
               className="text-base font-semibold ml-1"
             >
-              All stats
+              Back
             </Text>
           </TouchableOpacity>
         </View>
@@ -440,11 +440,15 @@ export default function SubjectDetailStatsScreen() {
         <TouchableOpacity
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel="Back to all stats"
+          accessibilityLabel="Go back"
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           onPress={() => {
             Haptics.selectionAsync();
-            router.back();
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/(tabs)/stats');
+            }
           }}
           className="flex-row items-center py-1 pr-3"
         >
@@ -456,7 +460,7 @@ export default function SubjectDetailStatsScreen() {
             ]}
             className="text-base font-semibold ml-1"
           >
-            All stats
+            Back
           </Text>
         </TouchableOpacity>
 
