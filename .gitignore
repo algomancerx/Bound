@@ -10,6 +10,7 @@ yarn-error.*
 *.key
 *.keystore
 credentials.json
+play-service-account.json
 *.mobileprovision
 *.orig.*
 web-build/

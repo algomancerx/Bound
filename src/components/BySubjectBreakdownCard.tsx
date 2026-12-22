@@ -68,7 +68,7 @@ const SubjectRow: React.FC<{
 
   const handlePress = () => {
     Haptics.selectionAsync();
-    router.push(`/stats/${subject.id}`);
+    router.push({ pathname: '/stats/[id]', params: { id: subject.id } });
   };
 
   return (

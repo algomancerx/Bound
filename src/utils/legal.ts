@@ -26,7 +26,7 @@ export async function openLegalDocument(kind: LegalDocKind): Promise<void> {
     toast.info(label, {
       description:
         kind === 'privacy'
-          ? 'Bound stores your classes locally on-device. Full policy: algomancerx.github.io/bound-legal/privacy.html'
+          ? 'Attendance data stays local on-device. Optional feedback uses Web3Forms. Full policy: algomancerx.github.io/bound-legal/privacy.html'
           : 'Full terms: algomancerx.github.io/bound-legal/terms.html',
     });
   }

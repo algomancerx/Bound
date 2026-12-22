@@ -89,7 +89,7 @@ jobs:
           echo "Running unit tests..."
           npm test
           echo "Running TypeScript type checks..."
-          node node_modules/typescript/bin/tsc --noEmit
+          npm run typecheck
           echo "✅ All automated checks passed."
 
       - name: ☁️ Trigger EAS Cloud Build

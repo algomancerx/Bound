@@ -138,7 +138,10 @@ export const FloatingBottomNav: React.FC<Partial<BottomTabBarProps>> = ({
 
   const bottomOffset = Math.max(insets.bottom, 16);
 
-  const handleNavigate = (routeName: 'index' | 'subjects' | 'stats', fallbackPath: string) => {
+  const handleNavigate = (
+    routeName: 'index' | 'subjects' | 'stats',
+    fallbackPath: '/(tabs)' | '/(tabs)/subjects' | '/(tabs)/stats'
+  ) => {
     Haptics.selectionAsync();
     if (state && emitter && navigateToTab) {
       const targetRoute = state.routes.find((r) => r.name === routeName);
@@ -155,7 +158,7 @@ export const FloatingBottomNav: React.FC<Partial<BottomTabBarProps>> = ({
         return;
       }
     }
-    router.replace(fallbackPath as any);
+    router.replace(fallbackPath);
   };
 
   return (

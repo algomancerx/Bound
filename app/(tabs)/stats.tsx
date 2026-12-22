@@ -51,7 +51,7 @@ const LeavePlannerCard: React.FC<{ isPro: boolean }> = ({ isPro }) => {
         onPressOut={onPressOut}
         onPress={() => {
           Haptics.selectionAsync();
-          router.push('/planner?mode=skip');
+          router.push({ pathname: '/planner', params: { mode: 'skip' } });
         }}
         accessibilityRole="button"
         accessibilityLabel="Open Attendance planner"

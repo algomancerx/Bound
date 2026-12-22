@@ -173,8 +173,11 @@ export default function SubjectDetailStatsScreen() {
   };
 
   const activeSubject = useMemo(() => {
+    if (id) {
+      return subjects.find((s) => s.id === id);
+    }
     return subjects.find((s) => s.id === activeSubjectId) || subjects[0];
-  }, [subjects, activeSubjectId]);
+  }, [subjects, activeSubjectId, id]);
 
   const targetPercentage = activeSubject?.targetPct ?? settings.globalTargetPct ?? 75;
 
@@ -302,8 +305,123 @@ export default function SubjectDetailStatsScreen() {
   if (!activeSubject) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }} edges={['top']}>
-        <View className="p-5">
-          <Text style={[styles.sfText, { color: colors.text }]}>No subject found</Text>
+        <View
+          style={{ borderBottomColor: colors.divider }}
+          className="flex-row items-center justify-between px-4 py-2.5 border-b"
+        >
+          <TouchableOpacity
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Back to all stats"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            onPress={() => {
+              Haptics.selectionAsync();
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace('/(tabs)/stats');
+              }
+            }}
+            className="flex-row items-center py-1 pr-3"
+          >
+            <ChevronLeftIcon size={18} color={colors.textSecondary} strokeWidth={2.4} />
+            <Text
+              style={[
+                styles.sfText,
+                { color: colors.textSecondary, letterSpacing: -0.2 },
+              ]}
+              className="text-base font-semibold ml-1"
+            >
+              All stats
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <View className="flex-1 items-center justify-center px-6">
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              backgroundColor: colors.card,
+              borderColor: colors.cardBorder,
+              borderWidth: 1,
+              borderRadius: 28,
+              borderCurve: 'continuous',
+              padding: 24,
+              alignItems: 'center',
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: fontFamilyNames.bold,
+                color: colors.text,
+              }}
+              className="text-lg text-center mb-2"
+            >
+              Subject not found
+            </Text>
+            <Text
+              style={{
+                fontFamily: fontFamilyNames.regular,
+                color: colors.textSecondary,
+              }}
+              className="text-sm text-center mb-6 leading-5"
+            >
+              This subject may have been removed or the link is out of date.
+            </Text>
+
+            <View className="w-full" style={{ gap: 10 }}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  router.replace('/(tabs)/stats');
+                }}
+                style={{
+                  backgroundColor: colors.primaryButton,
+                  borderRadius: 999,
+                  paddingVertical: 12,
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: fontFamilyNames.bold,
+                    color: colors.primaryButtonText,
+                  }}
+                  className="text-sm"
+                >
+                  View Stats
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  router.replace('/(tabs)/subjects');
+                }}
+                style={{
+                  backgroundColor: colors.actionBg,
+                  borderColor: colors.actionBorder,
+                  borderWidth: 1,
+                  borderRadius: 999,
+                  paddingVertical: 12,
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: fontFamilyNames.semiBold,
+                    color: colors.text,
+                  }}
+                  className="text-sm"
+                >
+                  View Subjects
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -811,7 +929,13 @@ export default function SubjectDetailStatsScreen() {
             activeOpacity={0.75}
             onPress={() => {
               Haptics.selectionAsync();
-              router.push(`/planner?mode=${!isBelow ? 'skip' : 'attend'}&subjectId=${activeSubject.id}`);
+              router.push({
+                pathname: '/planner',
+                params: {
+                  mode: !isBelow ? 'skip' : 'attend',
+                  subjectId: activeSubject.id,
+                },
+              });
             }}
             accessibilityRole="button"
             accessibilityLabel={`Plan ${activeSubject.name} leave by date`}

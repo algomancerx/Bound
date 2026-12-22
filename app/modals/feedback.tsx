@@ -45,7 +45,7 @@ export default function FeedbackModal() {
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [replyContact, setReplyContact] = useState('');
-  const [includeDiagnostics, setIncludeDiagnostics] = useState(true);
+  const [includeDiagnostics, setIncludeDiagnostics] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -525,6 +525,17 @@ export default function FeedbackModal() {
               </>
             )}
           </TouchableOpacity>
+
+          <Text
+            style={{
+              fontFamily: fontFamilyNames.regular,
+              color: colors.textMuted,
+              textAlign: 'center',
+            }}
+            className="text-[11px] mt-2.5 leading-4"
+          >
+            Submissions are sent via Web3Forms to the developer only.
+          </Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

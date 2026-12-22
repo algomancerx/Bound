@@ -686,7 +686,11 @@ export const HeroAttendanceCard: React.FC<HeroAttendanceCardProps> = ({ stats })
                 }}
                 onPress={() => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  router.push(isZeroState ? '/(tabs)/subjects' : '/planner?mode=attend');
+                  router.push(
+                    isZeroState
+                      ? '/(tabs)/subjects'
+                      : { pathname: '/planner', params: { mode: 'attend' } }
+                  );
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={isZeroState ? 'Set up subjects' : 'Plan your recovery'}

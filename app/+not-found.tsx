@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Link, Stack } from 'expo-router';
 import { useTheme } from '../src/utils/theme';
 import { fontFamilyNames } from '../src/utils/typography';
@@ -42,14 +42,14 @@ export default function NotFoundScreen() {
           </View>
 
           <Text
-            style={[styles.sfText, { color: colors.text }]}
-            className="text-lg font-bold text-center mb-2"
+            style={[styles.headingText, { color: colors.text }]}
+            className="text-lg text-center mb-2"
           >
             Page not found
           </Text>
 
           <Text
-            style={[styles.sfText, { color: colors.textSecondary }]}
+            style={[styles.bodyText, { color: colors.textSecondary }]}
             className="text-sm text-center mb-6 leading-5"
           >
             This screen or link doesn't exist or has moved.
@@ -60,17 +60,62 @@ export default function NotFoundScreen() {
               activeOpacity={0.85}
               onPress={() => Haptics.selectionAsync()}
               style={{
-                backgroundColor: '#00BF63',
+                backgroundColor: colors.primaryButton,
                 paddingHorizontal: 24,
                 paddingVertical: 12,
                 borderRadius: 999,
+                width: '100%',
+                alignItems: 'center',
+                marginBottom: 10,
               }}
             >
-              <Text style={[styles.sfText, { color: '#06210F', fontWeight: '800', fontSize: 14 }]}>
+              <Text style={[styles.buttonText, { color: colors.primaryButtonText, fontSize: 14 }]}>
                 Return Home
               </Text>
             </TouchableOpacity>
           </Link>
+
+          <View className="flex-row w-full" style={{ gap: 10 }}>
+            <Link href="/(tabs)/stats" asChild>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => Haptics.selectionAsync()}
+                style={{
+                  flex: 1,
+                  backgroundColor: colors.actionBg,
+                  borderColor: colors.actionBorder,
+                  borderWidth: 1,
+                  paddingVertical: 10,
+                  borderRadius: 999,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={[styles.sfText, { color: colors.text, fontSize: 13 }]}>
+                  Stats
+                </Text>
+              </TouchableOpacity>
+            </Link>
+
+            <Link href="/(tabs)/subjects" asChild>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => Haptics.selectionAsync()}
+                style={{
+                  flex: 1,
+                  backgroundColor: colors.actionBg,
+                  borderColor: colors.actionBorder,
+                  borderWidth: 1,
+                  paddingVertical: 10,
+                  borderRadius: 999,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={[styles.sfText, { color: colors.text, fontSize: 13 }]}>
+                  Subjects
+                </Text>
+              </TouchableOpacity>
+            </Link>
+          </View>
         </View>
       </View>
     </>
@@ -95,6 +140,15 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 10,
     elevation: 3,
+  },
+  headingText: {
+    fontFamily: fontFamilyNames.bold,
+  },
+  bodyText: {
+    fontFamily: fontFamilyNames.regular,
+  },
+  buttonText: {
+    fontFamily: fontFamilyNames.bold,
   },
   sfText: {
     fontFamily: fontFamilyNames.semiBold,

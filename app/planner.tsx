@@ -767,7 +767,7 @@ export default function AttendancePlannerScreen() {
           activeOpacity={0.8}
           onPress={() => {
             Haptics.selectionAsync();
-            router.push('/paywall?source=planner');
+            router.push({ pathname: '/paywall', params: { source: 'planner' } });
           }}
           style={{
             backgroundColor: isPro
@@ -1207,7 +1207,10 @@ export default function AttendancePlannerScreen() {
                     isLast={showUnlockedRows ? remainingImpacts.length === 0 : !hasLockedContent}
                     onPress={() => {
                       Haptics.selectionAsync();
-                      router.push(`/stats/${firstPreviewImpact.subject.id}`);
+                      router.push({
+                        pathname: '/stats/[id]',
+                        params: { id: firstPreviewImpact.subject.id },
+                      });
                     }}
                   />
                 )}
@@ -1226,7 +1229,10 @@ export default function AttendancePlannerScreen() {
                         isLast={idx === remainingImpacts.length - 1}
                         onPress={() => {
                           Haptics.selectionAsync();
-                          router.push(`/stats/${impact.subject.id}`);
+                          router.push({
+                            pathname: '/stats/[id]',
+                            params: { id: impact.subject.id },
+                          });
                         }}
                       />
                     </UnlockedRowReveal>
@@ -1337,7 +1343,7 @@ export default function AttendancePlannerScreen() {
                     <PlannerTactileButton
                       onPress={() => {
                         Haptics.selectionAsync();
-                        router.push('/paywall?source=planner');
+                        router.push({ pathname: '/paywall', params: { source: 'planner' } });
                       }}
                       style={{
                         backgroundColor: '#3DDC84',

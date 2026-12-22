@@ -82,7 +82,9 @@ export default function SubjectsScreen() {
     <SubjectCard
       key={item.subject.id}
       stats={item}
-      onPress={() => router.push(`/stats/${item.subject.id}`)}
+      onPress={() =>
+        router.push({ pathname: '/stats/[id]', params: { id: item.subject.id } })
+      }
     />
   );
 
